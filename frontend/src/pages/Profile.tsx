@@ -7,12 +7,15 @@ import { Navbar } from "@/components/Navbar";
 import { useNavigate } from "react-router-dom";
 import { toast } from "sonner";
 import API_BASE_URL from "@/config/api";
+import { motion, useReducedMotion } from "framer-motion";
+import { fadeUp, fadeIn, staggerContainer, listItem, pageTransition } from "@/lib/animations";
 
 const Profile = () => {
   const [user, setUser] = useState<any>(null);
   const [registeredEvents, setRegisteredEvents] = useState<any[]>([]);
   const [isLoading, setIsLoading] = useState(false);
   const navigate = useNavigate();
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     const token = localStorage.getItem("tce_token");
@@ -53,17 +56,40 @@ const Profile = () => {
   if (isLoading) return <div className="p-8 text-center">Loading...</div>;
   if (!user) return <div className="p-8 text-center">Not logged in</div>;
 
+  const containerVariants = shouldReduceMotion ? {} : staggerContainer;
+  const itemVariants = shouldReduceMotion ? {} : fadeUp;
+  const rowVariants = shouldReduceMotion ? {} : listItem;
+
   return (
-    <div className="flex flex-col min-h-screen bg-background page-transition">
+    <motion.div
+      className="flex flex-col min-h-screen bg-background"
+      variants={shouldReduceMotion ? {} : pageTransition}
+      initial="hidden"
+      animate="visible"
+    >
       <Navbar />
       <div className="flex-1 pb-20 lg:pb-0">
         {/* Header with TCE gradient and animation */}
-        <header className="bg-gradient-to-r from-primary via-primary-dark to-primary text-primary-foreground p-6 lg:p-8 animate-fade-in">
+        <motion.header
+          variants={shouldReduceMotion ? {} : fadeIn}
+          initial="hidden"
+          animate="visible"
+          className="bg-gradient-to-r from-primary via-primary-dark to-primary text-primary-foreground p-6 lg:p-8"
+        >
           <div className="max-w-5xl mx-auto text-center space-y-4">
-            <div className="w-24 h-24 rounded-full bg-gradient-to-br from-accent to-accent/80 mx-auto flex items-center justify-center shadow-lg animate-scale-in">
+            <motion.div
+              className="w-24 h-24 rounded-full bg-gradient-to-br from-accent to-accent/80 mx-auto flex items-center justify-center shadow-lg"
+              initial={shouldReduceMotion ? {} : { scale: 0.8, opacity: 0 }}
+              animate={{ scale: 1, opacity: 1 }}
+              transition={{ delay: 0.1, type: "spring", stiffness: 260, damping: 22 }}
+            >
               <GraduationCap className="h-12 w-12 text-primary-foreground" />
-            </div>
-            <div className="animate-slide-up">
+            </motion.div>
+            <motion.div
+              initial={shouldReduceMotion ? {} : { opacity: 0, y: 12 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.2, duration: 0.3 }}
+            >
               <h1 className="text-xl font-bold">{user.name}</h1>
               {user.department && (
                 <p className="text-sm opacity-90">{user.department}</p>
@@ -73,13 +99,18 @@ const Profile = () => {
                   {user.year} Year | Roll No: {user.registerNumber} | TCE Madurai
                 </p>
               )}
-            </div>
+            </motion.div>
           </div>
-        </header>
+        </motion.header>
 
-        <div className="max-w-5xl mx-auto px-4 lg:px-6 py-6 space-y-6">
+        <motion.div
+          className="max-w-5xl mx-auto px-4 lg:px-6 py-6 space-y-6"
+          variants={containerVariants}
+          initial="hidden"
+          animate="visible"
+        >
           {/* Profile Information */}
-          <section className="animate-slide-up" style={{ animationDelay: '0.1s' }}>
+          <motion.section variants={itemVariants}>
             <Card className="shadow-2xl border-primary/10">
               <div className="p-6">
                 <h2 className="text-xl font-bold mb-4">Profile Information</h2>
@@ -113,22 +144,30 @@ const Profile = () => {
                 </div>
               </div>
             </Card>
-          </section>
+          </motion.section>
 
           {/* Registered Events */}
-          <section className="animate-slide-up" style={{ animationDelay: '0.2s' }}>
+          <motion.section variants={itemVariants}>
             <Card className="p-6">
               <h2 className="text-xl font-bold mb-4 flex items-center gap-2">
                 <Calendar className="h-5 w-5" />
                 My Registered Events
               </h2>
               {registeredEvents.length > 0 ? (
-                <div className="space-y-3">
+                <motion.div
+                  className="space-y-3"
+                  variants={containerVariants}
+                  initial="hidden"
+                  animate="visible"
+                >
                   {registeredEvents.map((event) => (
-                    <div
+                    <motion.div
                       key={event._id}
-                      className="border rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer hover:border-primary"
+                      variants={rowVariants}
+                      className="border rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer hover:border-primary/40"
                       onClick={() => navigate(`/events/${event._id}`)}
+                      whileHover={shouldReduceMotion ? undefined : { x: 4 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     >
                       <h3 className="font-semibold">{event.title}</h3>
                       <p className="text-sm text-muted-foreground">
@@ -144,37 +183,39 @@ const Profile = () => {
                           {event.description.substring(0, 100)}...
                         </p>
                       )}
-                    </div>
+                    </motion.div>
                   ))}
-                </div>
+                </motion.div>
               ) : (
                 <p className="text-muted-foreground text-center py-4">
                   You haven't registered for any events yet.
                 </p>
               )}
             </Card>
-          </section>
+          </motion.section>
 
           {/* Logout */}
-          <Button
-            className="w-full lg:max-w-xs"
-            onClick={() => {
-              // simple client-side logout
-              localStorage.removeItem('tce_isAuthenticated');
-              localStorage.removeItem('tce_user_email');
-              localStorage.removeItem('tce_token');
-              localStorage.removeItem('tce_user_id');
-              window.location.href = '/';
-            }}
-          >
-            <LogOut className="h-4 w-4 mr-2" />
-            Logout
-          </Button>
-        </div>
+          <motion.div variants={itemVariants}>
+            <Button
+              className="w-full lg:max-w-xs"
+              onClick={() => {
+                // simple client-side logout
+                localStorage.removeItem('tce_isAuthenticated');
+                localStorage.removeItem('tce_user_email');
+                localStorage.removeItem('tce_token');
+                localStorage.removeItem('tce_user_id');
+                window.location.href = '/';
+              }}
+            >
+              <LogOut className="h-4 w-4 mr-2" />
+              Logout
+            </Button>
+          </motion.div>
+        </motion.div>
 
         <BottomNav />
       </div>
-    </div>
+    </motion.div>
   );
 };
 

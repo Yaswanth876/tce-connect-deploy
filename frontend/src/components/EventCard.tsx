@@ -1,9 +1,10 @@
 import { Calendar, MapPin, Clock, ArrowRight, Sparkles } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
+import { motion, useReducedMotion } from "framer-motion";
+import { scaleIn, cardHoverProps } from "@/lib/animations";
 
 interface EventCardProps {
   id?: string;
@@ -25,6 +26,7 @@ export const EventCard = ({
   horizontal = false,
 }: EventCardProps) => {
   const navigate = useNavigate();
+  const shouldReduceMotion = useReducedMotion();
 
   const handleViewDetails = (e: React.MouseEvent) => {
     e.stopPropagation();
@@ -58,10 +60,21 @@ export const EventCard = ({
   const currentTheme = typeConfig[normalizedType] || typeConfig.technical;
   const typeLabel = normalizedType.charAt(0).toUpperCase() + normalizedType.slice(1);
 
+  const cardMotionProps = shouldReduceMotion
+    ? {}
+    : {
+        whileHover: { y: -4, boxShadow: "0 12px 32px -8px rgba(0,0,0,0.15)" },
+        transition: { type: "spring", stiffness: 380, damping: 30 },
+      };
+
   if (horizontal) {
     return (
-      <Card
-        className="min-w-[280px] p-4 bg-card border-border/80 hover:border-primary/40 shadow-sm hover:shadow-card-hover transition-all duration-300 cursor-pointer group border-l-4 border-l-primary rounded-xl"
+      <motion.div
+        variants={scaleIn}
+        initial="hidden"
+        animate="visible"
+        {...cardMotionProps}
+        className="min-w-[280px] p-4 bg-card border border-border/80 hover:border-primary/40 shadow-sm rounded-xl border-l-4 border-l-primary cursor-pointer"
         onClick={handleCardClick}
       >
         <div className="space-y-3">
@@ -103,14 +116,18 @@ export const EventCard = ({
             </Button>
           </div>
         </div>
-      </Card>
+      </motion.div>
     );
   }
 
   return (
-    <Card
+    <motion.div
+      variants={scaleIn}
+      initial="hidden"
+      animate="visible"
+      {...cardMotionProps}
       className={cn(
-        "overflow-hidden bg-card border border-border/80 hover:border-primary/40 shadow-sm hover:shadow-card-hover transition-all duration-300 cursor-pointer group flex flex-col h-full rounded-2xl hover:-translate-y-1"
+        "overflow-hidden bg-card border border-border/80 hover:border-primary/40 shadow-sm cursor-pointer group flex flex-col h-full rounded-2xl"
       )}
       onClick={handleCardClick}
     >
@@ -174,6 +191,6 @@ export const EventCard = ({
           </Button>
         </div>
       </div>
-    </Card>
+    </motion.div>
   );
 };

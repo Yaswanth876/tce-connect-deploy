@@ -8,6 +8,8 @@ import { Navbar } from "@/components/Navbar";
 import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import API_BASE_URL from "@/config/api";
+import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
+import { fadeUp, fadeIn, staggerContainer, listItem, scaleIn } from "@/lib/animations";
 
 const filters = ["All", "Technical", "Cultural", "Sports"];
 
@@ -17,6 +19,7 @@ const Events = () => {
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState("");
+  const shouldReduceMotion = useReducedMotion();
 
   useEffect(() => {
     setLoading(true);
@@ -68,6 +71,9 @@ const Events = () => {
     return events.filter(e => e.type?.toLowerCase() === cat.toLowerCase()).length;
   };
 
+  const containerVariants = shouldReduceMotion ? {} : staggerContainer;
+  const itemVariants = shouldReduceMotion ? {} : scaleIn;
+
   return (
     <div className="flex flex-col min-h-screen bg-background page-transition">
       <Navbar />
@@ -111,15 +117,21 @@ const Events = () => {
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                 />
-                {searchQuery && (
-                  <button
-                    onClick={() => setSearchQuery("")}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
-                    aria-label="Clear search"
-                  >
-                    <X className="h-4 w-4" />
-                  </button>
-                )}
+                <AnimatePresence>
+                  {searchQuery && (
+                    <motion.button
+                      initial={shouldReduceMotion ? {} : { opacity: 0, scale: 0.8 }}
+                      animate={{ opacity: 1, scale: 1 }}
+                      exit={shouldReduceMotion ? {} : { opacity: 0, scale: 0.8 }}
+                      transition={{ duration: 0.15 }}
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground p-0.5 rounded-full hover:bg-muted"
+                      aria-label="Clear search"
+                    >
+                      <X className="h-4 w-4" />
+                    </motion.button>
+                  )}
+                </AnimatePresence>
               </div>
 
               {/* Filter Tabs */}
@@ -128,7 +140,7 @@ const Events = () => {
                   const isSelected = selectedFilter === filter;
                   const count = !loading ? getFilterCount(filter) : null;
                   return (
-                    <button
+                    <motion.button
                       key={filter}
                       onClick={() => setSelectedFilter(filter)}
                       className={cn(
@@ -137,6 +149,9 @@ const Events = () => {
                           ? "bg-primary text-primary-foreground border-primary shadow-sm"
                           : "bg-white text-foreground/80 border-border hover:border-primary hover:text-primary"
                       )}
+                      whileHover={shouldReduceMotion ? undefined : { scale: 1.04 }}
+                      whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
+                      transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     >
                       <span>{filter}</span>
                       {count !== null && count > 0 && (
@@ -151,7 +166,7 @@ const Events = () => {
                           {count}
                         </span>
                       )}
-                    </button>
+                    </motion.button>
                   );
                 })}
               </div>
@@ -185,7 +200,12 @@ const Events = () => {
             </div>
           ) : error ? (
             /* Error State */
-            <div className="max-w-md mx-auto my-12 text-center p-8 bg-destructive/5 border border-destructive/20 rounded-2xl">
+            <motion.div
+              variants={shouldReduceMotion ? {} : scaleIn}
+              initial="hidden"
+              animate="visible"
+              className="max-w-md mx-auto my-12 text-center p-8 bg-destructive/5 border border-destructive/20 rounded-2xl"
+            >
               <SearchX className="h-12 w-12 mx-auto mb-3 text-destructive/80" />
               <h3 className="text-base font-semibold text-destructive">Unable to Load Events</h3>
               <p className="text-xs text-muted-foreground mt-1.5">{error}</p>
@@ -197,26 +217,33 @@ const Events = () => {
               >
                 Try Again
               </Button>
-            </div>
+            </motion.div>
           ) : filteredEvents.length > 0 ? (
-            /* Events Grid */
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+            /* Events Grid with stagger */
+            <motion.div
+              key={`${selectedFilter}-${searchQuery}`}
+              className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5"
+              variants={containerVariants}
+              initial="hidden"
+              animate="visible"
+            >
               {filteredEvents.map((event, index) => (
-                <div
+                <motion.div
                   key={event.id || event._id || index}
-                  className="animate-slide-up opacity-0"
-                  style={{
-                    animationDelay: `${Math.min(index * 0.05, 0.4)}s`,
-                    animationFillMode: 'forwards'
-                  }}
+                  variants={itemVariants}
                 >
                   <EventCard {...event} />
-                </div>
+                </motion.div>
               ))}
-            </div>
+            </motion.div>
           ) : (
             /* Empty State */
-            <div className="max-w-md mx-auto my-16 text-center p-8 bg-card border border-border/80 rounded-2xl shadow-sm">
+            <motion.div
+              variants={shouldReduceMotion ? {} : scaleIn}
+              initial="hidden"
+              animate="visible"
+              className="max-w-md mx-auto my-16 text-center p-8 bg-card border border-border/80 rounded-2xl shadow-sm"
+            >
               <div className="w-14 h-14 mx-auto mb-3 rounded-2xl bg-primary/10 flex items-center justify-center">
                 <SearchX className="h-7 w-7 text-primary" />
               </div>
@@ -239,23 +266,29 @@ const Events = () => {
                   Reset Filters
                 </Button>
               )}
-            </div>
+            </motion.div>
           )}
 
           {/* Organizer Create Event Section */}
           {userRole === "organizer" && (
-            <Card className="p-6 border border-border/90 rounded-2xl shadow-sm bg-card">
-              <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-border/70">
-                <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                  <PlusCircle className="h-5 w-5 text-primary" />
+            <motion.div
+              variants={shouldReduceMotion ? {} : fadeUp}
+              initial="hidden"
+              animate="visible"
+            >
+              <Card className="p-6 border border-border/90 rounded-2xl shadow-sm bg-card">
+                <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-border/70">
+                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
+                    <PlusCircle className="h-5 w-5 text-primary" />
+                  </div>
+                  <div>
+                    <h2 className="text-lg font-bold text-foreground">Create New Event</h2>
+                    <p className="text-xs text-muted-foreground">Publish a new college event for students</p>
+                  </div>
                 </div>
-                <div>
-                  <h2 className="text-lg font-bold text-foreground">Create New Event</h2>
-                  <p className="text-xs text-muted-foreground">Publish a new college event for students</p>
-                </div>
-              </div>
-              <EventForm onCreated={() => window.location.reload()} />
-            </Card>
+                <EventForm onCreated={() => window.location.reload()} />
+              </Card>
+            </motion.div>
           )}
         </div>
       </main>
@@ -345,11 +378,19 @@ function EventForm({ onCreated }: { onCreated: () => void }) {
         />
       </div>
 
-      {error && (
-        <div className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-xl">
-          {error}
-        </div>
-      )}
+      <AnimatePresence>
+        {error && (
+          <motion.div
+            initial={{ opacity: 0, y: -6 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -6 }}
+            transition={{ duration: 0.18 }}
+            className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-xl"
+          >
+            {error}
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <Button type="submit" disabled={isLoading} className="rounded-xl font-semibold px-6">
         {isLoading ? "Creating..." : "Publish Event"}
