@@ -1,132 +1,107 @@
 const express = require('express');
 const router = express.Router();
 const Event = require('../models/Event');
-const { authMiddleware, isEventOwner } = require('../middleware/auth');
+const { authMiddleware, optionalAuth, isOrganizer } = require('../middleware/auth');
 const { validateEvent, validateEventId } = require('../middleware/validation');
 
+const Team = require('../models/Team');
+const History = require('../models/EventHistory');
+const Registration = require('../models/Registration');
+const { changeRegistration, roster } = require('../services/registrations');
+const record = require('../services/eventHistory');
+
 // Get all events (public)
-router.get('/', async (req, res) => {
+router.get('/', optionalAuth, async (req, res) => {
   try {
-    const events = await Event.find().populate('organizer participants');
-    res.json(events);
+    const events = await Event.find({ status: { $ne: 'cancelled' } }).populate('organizer', 'name');
+    const ids = req.user?.role === 'student'
+      ? await Registration.distinct('event', { student: req.user.userId }) : [];
+    const registered = new Set(ids.map(String));
+    res.json(events.map(event => event.summary(req.user, registered.has(event.id))));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 
-// Create new event (protected)
-router.post('/', authMiddleware, validateEvent, async (req, res) => {
+router.post('/', authMiddleware, isOrganizer, validateEvent, record('created'));
+
+router.get('/mine', authMiddleware, isOrganizer, async (req, res) => {
   try {
-    const { title, description, date, time, venue, department, type, club, maxParticipants } = req.body;
-    const organizer = req.user.userId;
-    const event = new Event({ 
-      title, 
-      description, 
-      date,
-      time: time || 'TBA',
-      venue: venue || 'TBA',
-      department: department || 'General',
-      type: type || 'technical',
-      club: club || '',
-      maxParticipants: maxParticipants || 100,
-      organizer 
-    });
-    await event.save();
-    res.status(201).json(event);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
+    const events = await Event.find({ organizer: req.user.userId }).sort({ createdAt: -1, _id: -1 });
+    const totals = await Team.aggregate([
+      { $match: { event: { $in: events.map(event => event._id) } } },
+      { $group: { _id: '$event', count: { $sum: 1 } } }
+    ]);
+    const counts = new Map(totals.map(row => [String(row._id), row.count]));
+    res.json(events.map(event => ({
+      ...event.summary(req.user),
+      registrationCount: event.status === 'cancelled' ? event.archivedCount : event.seatsTaken,
+      teamCount: counts.get(event.id) || 0
+    })));
+  } catch {
+    res.status(500).json({ error: 'Could not load events' });
+  }
+});
+
+async function authorizeDetails(req, res, next) {
+  try {
+    const event = await Event.findById(req.params.id);
+    if (!event) return res.status(404).json({ error: 'Event not found' });
+    if (req.user.role !== 'admin' &&
+        (req.user.role !== 'organizer' || String(event.organizer) !== req.user.userId)) {
+      return res.status(403).json({ error: 'Owner or admin only' });
+    }
+    req.event = event;
+    next();
+  } catch {
+    res.status(500).json({ error: 'Could not load event' });
+  }
+}
+
+const details = [authMiddleware, validateEventId, authorizeDetails];
+router.get('/:id/history', details, async (req, res) => {
+  try {
+    const entries = await History.find({ event: req.event._id })
+      .populate('actor', 'name role').sort({ timestamp: -1, _id: -1 });
+    res.json(entries);
+  } catch {
+    res.status(500).json({ error: 'Could not load history' });
+  }
+});
+
+router.get('/:id/participants', details, async (req, res) => {
+  try {
+    res.json((await roster(req.event)).map(({ team, ...student }) => ({ student, team })));
+  } catch {
+    res.status(500).json({ error: 'Could not load participants' });
   }
 });
 
 // Get single event by ID (public)
-router.get('/:id', validateEventId, async (req, res) => {
+router.get('/:id', optionalAuth, validateEventId, async (req, res) => {
   try {
-    const event = await Event.findById(req.params.id).populate('organizer participants');
+    const event = await Event.findById(req.params.id).populate('organizer', 'name');
     if (!event) return res.status(404).json({ error: 'Event not found' });
-    res.json(event);
+    if (event.status === 'cancelled' && req.user?.role !== 'admin' &&
+        String(event.organizer?._id) !== req.user?.userId) {
+      const attended = req.user && await History.exists({
+        event: event._id, action: 'cancelled', 'roster._id': req.user.userId
+      });
+      if (!attended) return res.status(404).json({ error: 'Event not found' });
+    }
+    const registered = req.user?.role === 'student' && await Registration.exists({
+      event: event._id, student: req.user.userId
+    });
+    res.json(event.summary(req.user, Boolean(registered)));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 
-// Update event (protected - organizer only)
-router.put('/:id', authMiddleware, validateEventId, validateEvent, isEventOwner, async (req, res) => {
-  try {
-    const { title, description, date, time, venue, department, type, club, maxParticipants } = req.body;
-    const updatedEvent = await Event.findByIdAndUpdate(
-      req.params.id,
-      { title, description, date, time, venue, department, type, club, maxParticipants },
-      { new: true, runValidators: true }
-    ).populate('organizer participants');
-    
-    res.json(updatedEvent);
-  } catch (err) {
-    res.status(400).json({ error: err.message });
-  }
-});
+router.put('/:id', authMiddleware, isOrganizer, validateEventId, validateEvent, record('updated'));
+router.delete('/:id', authMiddleware, isOrganizer, validateEventId, record('cancelled'));
 
-// Delete event (protected - organizer only)
-router.delete('/:id', authMiddleware, validateEventId, isEventOwner, async (req, res) => {
-  try {
-    await Event.findByIdAndDelete(req.params.id);
-    res.json({ message: 'Event deleted successfully' });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Register for event (protected)
-router.post('/:id/register', authMiddleware, validateEventId, async (req, res) => {
-  try {
-    const event = await Event.findById(req.params.id);
-    if (!event) return res.status(404).json({ error: 'Event not found' });
-    
-    // Check if user is the organizer
-    if (event.organizer.toString() === req.user.userId) {
-      return res.status(403).json({ error: 'Organizers cannot register for their own events' });
-    }
-    
-    // Check if user is already registered
-    if (event.participants.includes(req.user.userId)) {
-      return res.status(400).json({ error: 'Already registered for this event' });
-    }
-    
-    // Check if event is full
-    if (event.participants.length >= event.maxParticipants) {
-      return res.status(400).json({ error: 'Event is full' });
-    }
-    
-    event.participants.push(req.user.userId);
-    await event.save();
-    
-    const updatedEvent = await Event.findById(req.params.id).populate('organizer participants');
-    res.json(updatedEvent);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
-
-// Cancel registration (protected)
-router.delete('/:id/register', authMiddleware, validateEventId, async (req, res) => {
-  try {
-    const event = await Event.findById(req.params.id);
-    if (!event) return res.status(404).json({ error: 'Event not found' });
-    
-    // Check if user is registered
-    if (!event.participants.includes(req.user.userId)) {
-      return res.status(400).json({ error: 'Not registered for this event' });
-    }
-    
-    event.participants = event.participants.filter(
-      participantId => participantId.toString() !== req.user.userId
-    );
-    await event.save();
-    
-    const updatedEvent = await Event.findById(req.params.id).populate('organizer participants');
-    res.json(updatedEvent);
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.post('/:id/register', authMiddleware, validateEventId, changeRegistration(true));
+router.delete('/:id/register', authMiddleware, validateEventId, changeRegistration(false));
 
 module.exports = router;

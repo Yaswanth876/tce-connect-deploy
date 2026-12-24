@@ -58,6 +58,36 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(true);
   const [adminUser, setAdminUser] = useState<any>(null);
 
+  const [creating, setCreating] = useState(false);
+
+  async function createOrganizer(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = event.currentTarget;
+    const token = localStorage.getItem('admin_token');
+    if (!token) return navigate('/admin/login');
+    setCreating(true);
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/organizers`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        body: JSON.stringify(Object.fromEntries(new FormData(form)))
+      });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.error || 'Could not create organizer');
+      form.reset();
+      setData(current => current && {
+        ...current,
+        organizers: [...current.organizers, result],
+        stats: { ...current.stats, totalUsers: current.stats.totalUsers + 1 }
+      });
+      toast.success('Organizer created');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not create organizer');
+    } finally {
+      setCreating(false);
+    }
+  }
+
   useEffect(() => {
     const token = localStorage.getItem('admin_token');
     const user = localStorage.getItem('admin_user');
@@ -316,6 +346,18 @@ export default function AdminDashboard() {
             <CardDescription>Organizers and their respective clubs</CardDescription>
           </CardHeader>
           <CardContent>
+            <form onSubmit={createOrganizer} className="mb-5 grid gap-3 border-b pb-5 sm:grid-cols-2">
+              {['name', 'email', 'department', 'password'].map(field => (
+                <label key={field} className="grid gap-1 text-sm font-medium">
+                  {field === 'department' ? 'Department (optional)' : field[0].toUpperCase() + field.slice(1)}
+                  <input className="rounded-md border bg-background px-3 py-2" name={field}
+                    type={field === 'email' || field === 'password' ? field : 'text'}
+                    autoComplete={field === 'password' ? 'new-password' : 'off'}
+                    minLength={field === 'password' ? 6 : undefined} required={field !== 'department'} />
+                </label>
+              ))}
+              <Button type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create organizer'}</Button>
+            </form>
             <div className="space-y-3">
               {data.organizers.length === 0 ? (
                 <p className="text-sm text-muted-foreground text-center py-4">No organizers found</p>

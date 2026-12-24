@@ -22,7 +22,6 @@ import { Colors, Gradients } from '../../theme/colors';
 import { useAuth } from '../../context/AuthContext';
 import { authService } from '../../services/authService';
 
-type Role = 'student' | 'organizer';
 
 export default function LoginScreen() {
   const router = useRouter();
@@ -31,7 +30,6 @@ export default function LoginScreen() {
 
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [role, setRole] = useState<Role>('student');
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({ email: '', password: '' });
@@ -124,7 +122,7 @@ export default function LoginScreen() {
             {/* Email */}
             <Input
               label="Email Address"
-              placeholder="your@student.tce.edu"
+              placeholder="you@tce.edu"
               value={email}
               onChangeText={(v) => { setEmail(v); setErrors(e => ({ ...e, email: '' })); }}
               keyboardType="email-address"
@@ -154,30 +152,6 @@ export default function LoginScreen() {
               error={errors.password}
               containerStyle={styles.inputGroup}
             />
-
-            {/* Role Selection */}
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Select Role</Text>
-              <View style={styles.roleRow}>
-                {(['student', 'organizer'] as Role[]).map((r) => (
-                  <TouchableOpacity
-                    key={r}
-                    style={[styles.roleChip, role === r && styles.roleChipSelected]}
-                    onPress={() => setRole(r)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={r === 'student' ? 'school-outline' : 'people-outline'}
-                      size={16}
-                      color={role === r ? Colors.white : Colors.primary}
-                    />
-                    <Text style={[styles.roleText, role === r && styles.roleTextSelected]}>
-                      {r === 'student' ? 'Student' : 'Event Organizer'}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
 
             {/* Submit */}
             <Button
@@ -280,33 +254,6 @@ const styles = StyleSheet.create({
     fontFamily: 'Poppins_500Medium',
     color: Colors.foreground,
     marginBottom: 6,
-  },
-  roleRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  roleChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.white,
-  },
-  roleChipSelected: {
-    backgroundColor: Colors.primary,
-  },
-  roleText: {
-    fontSize: 13,
-    fontFamily: 'Poppins_500Medium',
-    color: Colors.primary,
-  },
-  roleTextSelected: {
-    color: Colors.white,
   },
   submitButton: {
     marginTop: 8,

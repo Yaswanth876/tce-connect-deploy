@@ -165,13 +165,13 @@ const Profile = () => {
                       key={event._id}
                       variants={rowVariants}
                       className="border rounded-lg p-4 hover:shadow-md transition-shadow cursor-pointer hover:border-primary/40"
-                      onClick={() => navigate(`/events/${event._id}`)}
+                      onClick={() => event.status !== 'cancelled' && navigate(`/events/${event._id}`)}
                       whileHover={shouldReduceMotion ? undefined : { x: 4 }}
                       transition={{ type: "spring", stiffness: 380, damping: 30 }}
                     >
-                      <h3 className="font-semibold">{event.title}</h3>
+                      <h3 className="font-semibold">{event.title} {event.status === 'cancelled' && <span className="text-destructive">Cancelled</span>}</h3>
                       <p className="text-sm text-muted-foreground">
-                        {new Date(event.date).toLocaleDateString('en-US', {
+                        {new Date(event.date).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
                           weekday: 'long',
                           year: 'numeric',
                           month: 'long',

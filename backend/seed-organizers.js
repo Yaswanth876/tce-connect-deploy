@@ -10,7 +10,6 @@ const organizerData = [
   {
     name: "Dr. Rajesh Kumar",
     email: "rajesh.kumar@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "AI Consortium",
     registerNumber: "STAFF001"
@@ -18,7 +17,6 @@ const organizerData = [
   {
     name: "Prof. Priya Sharma",
     email: "priya.sharma@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Algo Geeks Club",
     registerNumber: "STAFF002"
@@ -26,7 +24,6 @@ const organizerData = [
   {
     name: "Dr. Arun Patel",
     email: "arun.patel@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Andhadhi - Music Club",
     registerNumber: "STAFF003"
@@ -34,7 +31,6 @@ const organizerData = [
   {
     name: "Ms. Lakshmi Nair",
     email: "lakshmi.nair@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "IoT Club",
     registerNumber: "STAFF004"
@@ -42,7 +38,6 @@ const organizerData = [
   {
     name: "Prof. Vikram Singh",
     email: "vikram.singh@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "App Development Club",
     registerNumber: "STAFF005"
@@ -50,7 +45,6 @@ const organizerData = [
   {
     name: "Dr. Meera Reddy",
     email: "meera.reddy@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "AR/VR Club",
     registerNumber: "STAFF006"
@@ -58,7 +52,6 @@ const organizerData = [
   {
     name: "Prof. Suresh Iyer",
     email: "suresh.iyer@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Anglophile Lounge",
     registerNumber: "STAFF007"
@@ -66,7 +59,6 @@ const organizerData = [
   {
     name: "Ms. Anjali Verma",
     email: "anjali.verma@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "All About Art",
     registerNumber: "STAFF008"
@@ -74,7 +66,6 @@ const organizerData = [
   {
     name: "Dr. Karthik Raman",
     email: "karthik.raman@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Anything for Dance (AFD)",
     registerNumber: "STAFF009"
@@ -82,7 +73,6 @@ const organizerData = [
   {
     name: "Prof. Divya Menon",
     email: "divya.menon@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Book Readers Club",
     registerNumber: "STAFF010"
@@ -90,7 +80,6 @@ const organizerData = [
   {
     name: "Dr. Ashwin Kumar",
     email: "ashwin.kumar@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Cinemates",
     registerNumber: "STAFF011"
@@ -98,7 +87,6 @@ const organizerData = [
   {
     name: "Ms. Kavitha Suresh",
     email: "kavitha.suresh@tce.edu",
-    password: "organizer123",
     role: "organizer",
     department: "Ascenders - Aerial Vehicle Club",
     registerNumber: "STAFF012"
@@ -107,7 +95,11 @@ const organizerData = [
 
 async function seedOrganizers() {
   try {
-    // Connect to MongoDB
+    const password = process.env.ORGANIZER_PASSWORD;
+    if (!password || password.length < 6) {
+      console.error('Set ORGANIZER_PASSWORD (minimum 6 characters).');
+      process.exit(1);
+    }
     await mongoose.connect(MONGODB_URI);
     console.log('✅ Connected to MongoDB Atlas');
 
@@ -121,7 +113,7 @@ async function seedOrganizers() {
     // Hash passwords and create organizers
     const organizersToCreate = await Promise.all(
       organizerData.map(async (org) => {
-        const hashedPassword = await bcrypt.hash(org.password, 10);
+        const hashedPassword = await bcrypt.hash(password, 10);
         return {
           ...org,
           password: hashedPassword,
@@ -134,21 +126,9 @@ async function seedOrganizers() {
     const createdOrganizers = await User.insertMany(organizersToCreate);
     console.log(`\n✅ Successfully created ${createdOrganizers.length} staff coordinators (TCE Club Coordinators)\n`);
 
-    // Display created organizers
-    console.log('📋 STAFF COORDINATORS LIST:');
-    createdOrganizers.forEach((org, index) => {
-      console.log(`   ${index + 1}. ${org.name}`);
-      console.log(`      Club: ${org.department}`);
-      console.log(`      Email: ${org.email}`);
-    });
-
-    console.log('\n🔑 Default Password: organizer123');
-    console.log('\n🎉 Organizers seeded successfully!');
-    console.log('💡 Tip: Run with --clear flag to remove existing organizers before seeding\n');
-    
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error seeding organizers:', error);
+    console.error('Seed failed');
     process.exit(1);
   }
 }

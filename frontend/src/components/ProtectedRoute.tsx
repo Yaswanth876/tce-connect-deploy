@@ -9,12 +9,14 @@ interface ProtectedRouteProps {
 }
 
 export default function ProtectedRoute({ children, requiredRole }: ProtectedRouteProps) {
+  const [checkFailed, setCheckFailed] = useState(false);
   const [isValidating, setIsValidating] = useState(true);
   const [isAuth, setIsAuth] = useState(false);
   const [hasValidRole, setHasValidRole] = useState(false);
   const location = useLocation();
 
   useEffect(() => {
+    let active = true;
     const validateAuth = async () => {
       // First check if token is expired (quick client-side check)
       if (isTokenExpired()) {
@@ -28,7 +30,13 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
       }
 
       // Validate token with backend
-      const isValid = await isAuthenticated();
+      const token = localStorage.getItem('tce_token');
+      const isValid = await isAuthenticated().catch(() => null);
+      if (!active) return;
+      if (isValid === null || token !== localStorage.getItem('tce_token')) {
+        setCheckFailed(true);
+        return;
+      }
 
       if (!isValid) {
         clearAuth();
@@ -62,7 +70,15 @@ export default function ProtectedRoute({ children, requiredRole }: ProtectedRout
     };
 
     validateAuth();
+    return () => { active = false; };
   }, [requiredRole]);
+
+  if (checkFailed) return (
+    <main className="grid min-h-screen place-content-center gap-4 text-center">
+      <p>Could not verify your session. Check your connection.</p>
+      <button className="text-primary underline" onClick={() => window.location.reload()}>Try again</button>
+    </main>
+  );
 
   // Show loading while validating
   if (isValidating) {

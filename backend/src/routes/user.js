@@ -1,22 +1,24 @@
 const express = require('express');
 const router = express.Router();
 const User = require('../models/User');
+const Registration = require('../models/Registration');
+const History = require('../models/EventHistory');
 const Event = require('../models/Event');
-const jwt = require('jsonwebtoken');
+const login = require('../services/login');
 const bcrypt = require('bcryptjs');
-const { authMiddleware } = require('../middleware/auth');
-const { validateRegister, validateLogin, validateUserUpdate } = require('../middleware/validation');
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
+const { validateStudentSignup, validateLogin, validateUserUpdate } = require('../middleware/validation');
 
-// Register new user
-router.post('/register', validateRegister, async (req, res) => {
+// Public signup always creates a student.
+router.post('/register', validateStudentSignup, async (req, res) => {
   try {
-    const { name, email, password, role, department, year, registerNumber } = req.body;
+    const { name, email, password, department, year, registerNumber } = req.body;
     const hashedPassword = await bcrypt.hash(password, 10);
     const user = new User({ 
       name, 
       email, 
       password: hashedPassword, 
-      role,
+      role: 'student',
       department: department || '',
       year: year || '',
       registerNumber: registerNumber || ''
@@ -24,26 +26,16 @@ router.post('/register', validateRegister, async (req, res) => {
     await user.save();
     res.status(201).json({ message: 'User registered successfully' });
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Email or register number already in use' });
+    }
+    res.status(400).json({ error: 'Request failed' });
   }
 });
 
-// Login user
-router.post('/login', validateLogin, async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    const user = await User.findOne({ email });
-    if (!user) return res.status(401).json({ error: 'Invalid credentials' });
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) return res.status(401).json({ error: 'Invalid credentials' });
-    const token = jwt.sign({ userId: user._id, role: user.role }, process.env.JWT_SECRET, { expiresIn: '1d' });
-    res.json({ token, user: { id: user._id, name: user.name, email: user.email, role: user.role } });
-  } catch (err) {
-    res.status(500).json({ error: err.message });
-  }
-});
+router.post('/login', validateLogin, login('student', 'organizer'));
 
-// Protected route example
+// Get the signed-in account
 router.get('/me', authMiddleware, async (req, res) => {
   const user = await User.findById(req.user.userId).select('-password');
   if (!user) return res.status(404).json({ error: 'User not found' });
@@ -53,22 +45,27 @@ router.get('/me', authMiddleware, async (req, res) => {
 // Update user profile (protected)
 router.put('/me', authMiddleware, validateUserUpdate, async (req, res) => {
   try {
-    const updates = req.body;
-    const user = await User.findByIdAndUpdate(req.user.userId, updates, { new: true, runValidators: true }).select('-password');
+    const updates = { $set: req.body };
+    const user = await User.findByIdAndUpdate(req.user.userId, updates, { returnDocument: 'after', runValidators: true }).select('-password');
     if (!user) return res.status(404).json({ error: 'User not found' });
     res.json(user);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: 'Request failed' });
   }
 });
 
 // Get user's registered events (protected)
 router.get('/me/events', authMiddleware, async (req, res) => {
   try {
-    const events = await Event.find({ participants: req.user.userId }).populate('organizer');
-    res.json(events);
+    const student = req.user.userId;
+    const [active, archived] = await Promise.all([
+      Registration.distinct('event', { student }),
+      History.distinct('event', { action: 'cancelled', 'roster._id': student })
+    ]);
+    const events = await Event.find({ _id: { $in: [...active, ...archived] } }).populate('organizer', 'name');
+    res.json(events.map(event => event.summary(req.user, true)));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 
@@ -85,7 +82,7 @@ router.put('/me/password', authMiddleware, async (req, res) => {
       return res.status(400).json({ error: 'New password must be at least 6 characters' });
     }
     
-    const user = await User.findById(req.user.userId);
+    const user = await User.findById(req.user.userId).select('+password');
     if (!user) return res.status(404).json({ error: 'User not found' });
     
     const isMatch = await bcrypt.compare(currentPassword, user.password);
@@ -97,17 +94,17 @@ router.put('/me/password', authMiddleware, async (req, res) => {
     
     res.json({ message: 'Password updated successfully' });
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 
 // Get all users
-router.get('/', async (req, res) => {
+router.get('/', authMiddleware, adminMiddleware, async (req, res) => {
   try {
     const users = await User.find();
     res.json(users);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 

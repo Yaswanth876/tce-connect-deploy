@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate, useLocation } from "react-router-dom";
+import { Link, useNavigate, useLocation } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -13,7 +13,6 @@ import { fadeUp, scaleIn, staggerContainer } from "@/lib/animations";
 export default function Login() {
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
-  const [role, setRole] = useState("student");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({ email: "", password: "" });
@@ -90,18 +89,17 @@ export default function Login() {
 
       setIsLoading(false);
 
-      // Redirect to the page they were trying to access, or dashboard
-      const from = (location.state as any)?.from?.pathname;
-      const targetPath = from || (
-        data.user.role === "student"
-          ? "/student-dashboard"
-          : "/organizer-dashboard"
-      );
-      window.location.href = targetPath;
-    } catch (err: any) {
+      const from = location.state?.from;
+      const dashboard = data.user.role === 'student' ? '/student-dashboard' : '/organizer-dashboard';
+      const allowed = ['/invite', '/profile', '/settings', dashboard];
+      const returnToEvent = /^[/]events[/][a-f0-9]{24}$/i.test(from?.pathname || '');
+      navigate(allowed.includes(from?.pathname) || returnToEvent
+        ? { pathname: from.pathname, search: from.search, hash: from.hash }
+        : dashboard, { replace: true });
+    } catch (err) {
       setIsLoading(false);
       toast.error("Login failed", {
-        description: err.message || "Please check your credentials and try again.",
+        description: err instanceof Error ? err.message : "Please check your credentials and try again.",
       });
     }
   };
@@ -167,7 +165,7 @@ export default function Login() {
                     <Input
                       id="email"
                       type="email"
-                      placeholder="your@student.tce.edu"
+                      placeholder="you@tce.edu"
                       value={email}
                       onChange={(e) => {
                         setEmail(e.target.value);
@@ -271,24 +269,6 @@ export default function Login() {
                   </AnimatePresence>
                 </motion.div>
 
-                {/* Role Selection */}
-                <motion.div variants={itemVariants} className="space-y-2">
-                  <Label htmlFor="role" className="text-sm font-medium">
-                    Select Role
-                  </Label>
-                  <select
-                    id="role"
-                    value={role}
-                    onChange={(e) => setRole(e.target.value)}
-                    className="w-full h-11 border-border focus:border-primary transition-colors rounded-md px-3 text-sm disabled:opacity-50 disabled:cursor-not-allowed"
-                    disabled={isLoading}
-                    required
-                  >
-                    <option value="student">Student</option>
-                    <option value="organizer">Event Organizer</option>
-                  </select>
-                </motion.div>
-
                 {/* Submit Button */}
                 <motion.div variants={itemVariants}>
                   <Button
@@ -314,12 +294,12 @@ export default function Login() {
                 {/* Register Link */}
                 <motion.p variants={itemVariants} className="text-center text-sm text-muted-foreground">
                   Don't have an account?{" "}
-                  <a
-                    href="/register"
+                  <Link
+                    to="/register" state={location.state}
                     className="text-primary hover:underline font-medium transition-colors"
                   >
                     Create one
-                  </a>
+                  </Link>
                 </motion.p>
               </form>
             </div>

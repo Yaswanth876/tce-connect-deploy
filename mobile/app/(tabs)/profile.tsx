@@ -24,7 +24,7 @@ import { Colors, Gradients } from '../../theme/colors';
 
 function formatDate(d: string) {
   try {
-    return new Date(d).toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' });
+    return new Date(d).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', year: 'numeric', month: 'short', day: 'numeric' });
   } catch { return d; }
 }
 
@@ -39,7 +39,7 @@ export default function ProfileScreen() {
   });
 
   const { data: events = [], isLoading: eventsLoading } = useQuery({
-    queryKey: ['myEvents'],
+    queryKey: ['myEvents', authUser?.id],
     queryFn: eventService.getMyEvents,
   });
 
@@ -146,7 +146,7 @@ export default function ProfileScreen() {
                     activeOpacity={0.8}
                   >
                     <View style={styles.eventItemLeft}>
-                      <Text style={styles.eventItemTitle} numberOfLines={1}>{event.title}</Text>
+                      <Text style={styles.eventItemTitle} numberOfLines={1}>{event.title}{event.status === 'cancelled' ? ' - Cancelled' : ''}</Text>
                       <Text style={styles.eventItemDate}>{formatDate(event.date)}</Text>
                     </View>
                     <Ionicons name="chevron-forward" size={16} color={Colors.mutedForeground} />

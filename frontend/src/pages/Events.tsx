@@ -1,3 +1,5 @@
+import ParticipationFields from '@/components/ParticipationFields';
+import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
 import { Search, Calendar, SearchX, X, Sparkles, PlusCircle, Filter } from "lucide-react";
 import { Input } from "@/components/ui/input";
@@ -14,6 +16,7 @@ import { fadeUp, fadeIn, staggerContainer, listItem, scaleIn } from "@/lib/anima
 const filters = ["All", "Technical", "Cultural", "Sports"];
 
 const Events = () => {
+  const navigate = useNavigate();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [searchQuery, setSearchQuery] = useState("");
   const [events, setEvents] = useState<any[]>([]);
@@ -36,7 +39,7 @@ const Events = () => {
         const formattedEvents = data.map((event: any) => ({
           ...event,
           id: event._id, // Map MongoDB _id to id for EventCard
-          date: event.date ? new Date(event.date).toLocaleDateString('en-US', {
+          date: event.date ? new Date(event.date).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
             year: 'numeric',
             month: 'short',
             day: 'numeric'
@@ -286,7 +289,7 @@ const Events = () => {
                     <p className="text-xs text-muted-foreground">Publish a new college event for students</p>
                   </div>
                 </div>
-                <EventForm onCreated={() => window.location.reload()} />
+                <EventForm onCreated={createdId => navigate("/organizer-dashboard", { state: { createdId } })} />
               </Card>
             </motion.div>
           )}
@@ -298,7 +301,7 @@ const Events = () => {
   );
 };
 
-function EventForm({ onCreated }: { onCreated: () => void }) {
+function EventForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("");
@@ -307,7 +310,7 @@ function EventForm({ onCreated }: { onCreated: () => void }) {
   const [error, setError] = useState("");
   const token = localStorage.getItem("tce_token");
 
-  const handleSubmit = async (e: React.FormEvent) => {
+  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setIsLoading(true);
     setError("");
@@ -318,13 +321,13 @@ function EventForm({ onCreated }: { onCreated: () => void }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ title, description, date, venue })
+        body: JSON.stringify({ title, description, date, venue, ...Object.fromEntries(new FormData(e.currentTarget)) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Event creation failed");
       setIsLoading(false);
       setTitle(""); setDescription(""); setDate(""); setVenue("");
-      onCreated();
+      onCreated(data._id);
     } catch (err: any) {
       setError(err.message);
       setIsLoading(false);
@@ -378,6 +381,7 @@ function EventForm({ onCreated }: { onCreated: () => void }) {
         />
       </div>
 
+      <ParticipationFields />
       <AnimatePresence>
         {error && (
           <motion.div

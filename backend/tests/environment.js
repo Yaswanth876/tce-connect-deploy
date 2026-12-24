@@ -1,0 +1,49 @@
+const { TestEnvironment } = require('jest-environment-node');
+const { MongoMemoryReplSet } = require('mongodb-memory-server');
+const mongoose = require('mongoose');
+
+// Keep Mongoose and the MongoDB driver outside Jest's isolated VM.
+module.exports = class DatabaseEnvironment extends TestEnvironment {
+  async setup() {
+    await super.setup();
+    process.env.EMAIL_MODE = 'console';
+    process.env.FRONTEND_URL = 'http://localhost:5173';
+    process.env.JWT_SECRET = require('crypto').randomBytes(32).toString('hex');
+    this.db = await MongoMemoryReplSet.create({
+      binary: { version: process.env.MONGOMS_VERSION || '7.0.14' },
+      replSet: { count: 1 }
+    });
+    await mongoose.connect(this.db.getUri());
+    this.global.database = {
+      // Supply a fake HTTP transport without changing the host process configuration.
+      sendTestMessage: async (message, transport) => {
+        const saved = { EMAIL_MODE: process.env.EMAIL_MODE, BREVO_API_KEY: process.env.BREVO_API_KEY,
+          MAIL_FROM: process.env.MAIL_FROM };
+        try {
+          process.env.EMAIL_MODE = 'brevo';
+          process.env.BREVO_API_KEY = require('crypto').randomUUID();
+          process.env.MAIL_FROM = 'sender@example.org';
+          return await require('../src/services/mailer').send(message, transport);
+        } finally {
+          for (const [key, value] of Object.entries(saved)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          }
+        }
+      },
+      mailer: require('../src/services/mailer'),
+      secret: process.env.JWT_SECRET,
+      app: require('../src/app'),
+      User: require('../src/models/User'),
+      migrate: require('../migrate-registrations'),
+      report: require('../check-duplicates'),
+      connection: mongoose.connection
+    };
+  }
+
+  async teardown() {
+    await mongoose.disconnect();
+    await this.db?.stop();
+    await super.teardown();
+  }
+};

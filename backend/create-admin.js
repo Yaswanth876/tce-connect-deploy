@@ -5,7 +5,11 @@ const User = require('./src/models/User');
 
 const createAdminUser = async () => {
   try {
-    // Connect to MongoDB
+    const password = process.env.ADMIN_PASSWORD;
+    if (!password || password.length < 6) {
+      console.error('Set ADMIN_PASSWORD (minimum 6 characters).');
+      process.exit(1);
+    }
     await mongoose.connect(process.env.MONGODB_URI);
     console.log('Connected to MongoDB');
 
@@ -14,12 +18,11 @@ const createAdminUser = async () => {
     
     if (existingAdmin) {
       console.log('Admin user already exists!');
-      console.log('Email:', existingAdmin.email);
       process.exit(0);
     }
 
     // Create admin user
-    const hashedPassword = await bcrypt.hash('admin123', 10);
+    const hashedPassword = await bcrypt.hash(password, 10);
     
     const adminUser = new User({
       name: 'Admin',
@@ -35,14 +38,12 @@ const createAdminUser = async () => {
 
     console.log('✅ Admin user created successfully!');
     console.log('-----------------------------------');
-    console.log('Email: admin@tce.edu');
-    console.log('Password: admin123');
     console.log('-----------------------------------');
     console.log('⚠️  Please change the password after first login!');
 
     process.exit(0);
   } catch (error) {
-    console.error('Error creating admin user:', error);
+    console.error('Seed failed');
     process.exit(1);
   }
 };

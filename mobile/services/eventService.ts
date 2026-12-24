@@ -2,6 +2,10 @@ import api from './api';
 import type { Event, CreateEventPayload } from '../types';
 
 export const eventService = {
+  async mine(): Promise<Event[]> {
+    return (await api.get<Event[]>('/events/mine')).data;
+  },
+
   async getAll(): Promise<Event[]> {
     const response = await api.get<Event[]>('/events');
     return response.data;

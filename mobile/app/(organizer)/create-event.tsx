@@ -1,3 +1,4 @@
+import ParticipationFields, { type Participation } from '../../components/ParticipationFields';
 import React, { useState } from 'react';
 import {
   View,
@@ -37,12 +38,14 @@ export default function CreateEventScreen() {
   const [type, setType] = useState<EventType>('technical');
   const [club, setClub] = useState('');
   const [maxParticipants, setMaxParticipants] = useState('100');
+  const [participation, setParticipation] = useState<Participation>({ mode: 'solo', min: '2', max: '4' });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   const createMutation = useMutation({
     mutationFn: eventService.create,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['allEvents'] });
+      queryClient.invalidateQueries({ queryKey: ['mine'] });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
       Alert.alert('Success!', 'Event created successfully!', [
         { text: 'View Dashboard', onPress: () => router.replace('/(organizer)/dashboard') },
       ]);
@@ -67,6 +70,12 @@ export default function CreateEventScreen() {
 
   const handleSubmit = () => {
     if (!validate()) return;
+    const min = Number(participation.min);
+    const max = Number(participation.max);
+    if (participation.mode === 'team' && (!Number.isInteger(min) || !Number.isInteger(max) || min < 2 || max < min)) {
+      Alert.alert('Invalid team size', 'Use whole numbers, with at least two members and maximum at least minimum.');
+      return;
+    }
     const payload: CreateEventPayload = {
       title: title.trim(),
       description: description.trim() || undefined,
@@ -76,6 +85,8 @@ export default function CreateEventScreen() {
       department: department.trim() || undefined,
       type,
       club: club.trim() || undefined,
+      participationType: participation.mode,
+      ...(participation.mode === 'team' ? { minTeamSize: min, maxTeamSize: max } : {}),
       maxParticipants: parseInt(maxParticipants) || 100,
     };
     createMutation.mutate(payload);
@@ -198,6 +209,7 @@ export default function CreateEventScreen() {
               leftIcon={<Ionicons name="person-add-outline" size={18} color={Colors.mutedForeground} />}
               containerStyle={styles.input}
             />
+            <ParticipationFields value={participation} onChange={setParticipation} />
           </Card>
 
           <Button

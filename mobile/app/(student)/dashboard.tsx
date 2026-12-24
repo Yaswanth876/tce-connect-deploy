@@ -22,7 +22,7 @@ import { Colors } from '../../theme/colors';
 
 function formatDate(d: string) {
   try {
-    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return new Date(d).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' });
   } catch { return d; }
 }
 
@@ -32,12 +32,12 @@ export default function StudentDashboardScreen() {
   const insets = useSafeAreaInsets();
 
   const { data: events = [], isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['myEvents'],
+    queryKey: ['myEvents', user?.id],
     queryFn: eventService.getMyEvents,
   });
 
-  const upcomingEvents = events.filter((e) => new Date(e.date) >= new Date());
-  const pastEvents = events.filter((e) => new Date(e.date) < new Date());
+  const upcomingEvents = events.filter((e) => e.status === 'published' && e.eventDateKey >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
+  const pastEvents = events.filter((e) => e.status === 'published' && e.eventDateKey < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date()));
 
   if (isLoading) return <Spinner label="Loading your dashboard..." />;
 
@@ -93,6 +93,11 @@ export default function StudentDashboardScreen() {
           />
         </View>
 
+        {events.filter(event => event.status === 'cancelled').map(event => (
+          <Card key={event._id} style={styles.section}>
+            <Text style={styles.eventTitle}>{event.title} - Cancelled</Text>
+          </Card>
+        ))}
         {/* Upcoming Events */}
         <Card style={styles.section}>
           <Text style={styles.sectionTitle}>Upcoming Events</Text>

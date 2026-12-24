@@ -34,7 +34,7 @@ const buttonVariants = cva(
 );
 
 export interface ButtonProps
-  extends React.ButtonHTMLAttributes<HTMLButtonElement>,
+  extends Omit<React.ButtonHTMLAttributes<HTMLButtonElement>, "onDrag" | "onDragStart" | "onDragEnd" | "onAnimationStart">,
   VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
@@ -55,7 +55,7 @@ const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(
         whileHover={shouldReduceMotion ? undefined : { scale: 1.03 }}
         whileTap={shouldReduceMotion ? undefined : { scale: 0.96 }}
         transition={{ type: "spring", stiffness: 380, damping: 30 }}
-        {...(props as React.ComponentProps<typeof motion.button>)}
+        {...props}
       />
     );
   },

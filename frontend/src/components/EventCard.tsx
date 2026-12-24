@@ -64,7 +64,7 @@ export const EventCard = ({
     ? {}
     : {
         whileHover: { y: -4, boxShadow: "0 12px 32px -8px rgba(0,0,0,0.15)" },
-        transition: { type: "spring", stiffness: 380, damping: 30 },
+        transition: { type: "spring" as const, stiffness: 380, damping: 30 },
       };
 
   if (horizontal) {
