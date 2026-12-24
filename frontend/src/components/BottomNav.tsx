@@ -45,7 +45,7 @@ export const BottomNav = () => {
         icon: userRole === 'student' ? User : LayoutDashboard,
         label: userRole === 'student' ? 'Profile' : 'Dashboard',
         path: userRole === 'student' ? '/profile' :
-          userRole === 'organizer' ? '/organizer/dashboard' :
+          userRole === 'organizer' ? '/organizer-dashboard' :
             userRole === 'admin' ? '/admin/dashboard' : '/profile'
       }
     ]

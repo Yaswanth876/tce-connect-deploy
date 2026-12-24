@@ -11,17 +11,12 @@ export const isAuthenticated = async (): Promise<boolean> => {
     return false;
   }
 
-  try {
-    const response = await fetch(`${API_BASE_URL}/users/me`, {
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    });
-
-    return response.ok;
-  } catch (error) {
-    return false;
-  }
+  const response = await fetch(API_BASE_URL + '/users/me', {
+    headers: { Authorization: 'Bearer ' + token },
+  });
+  if (response.status === 401 || response.status === 404) return false;
+  if (!response.ok) throw new Error('Unable to verify session');
+  return true;
 };
 
 /**

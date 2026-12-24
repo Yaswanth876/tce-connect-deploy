@@ -1,3 +1,4 @@
+import ParticipationFields, { type Participation } from '../../../components/ParticipationFields';
 import React, { useState, useEffect } from 'react';
 import {
   View,
@@ -45,6 +46,7 @@ export default function EditEventScreen() {
   const [type, setType] = useState<EventType>('technical');
   const [club, setClub] = useState('');
   const [maxParticipants, setMaxParticipants] = useState('100');
+  const [participation, setParticipation] = useState<Participation>({ mode: 'solo', min: '2', max: '4' });
   const [errors, setErrors] = useState<Record<string, string>>({});
 
   // Pre-fill form when event loads
@@ -52,13 +54,8 @@ export default function EditEventScreen() {
     if (event) {
       setTitle(event.title || '');
       setDescription(event.description || '');
-      // Format date to YYYY-MM-DD
-      try {
-        const d = new Date(event.date);
-        setDate(d.toISOString().split('T')[0]);
-      } catch {
-        setDate(event.date || '');
-      }
+      setDate(event.eventDateKey);
+      setParticipation({ mode: event.participationType, min: String(event.minTeamSize ?? 2), max: String(event.maxTeamSize ?? 4) });
       setTime(event.time || '');
       setVenue(event.venue || '');
       setDepartment(event.department || '');
@@ -71,7 +68,8 @@ export default function EditEventScreen() {
   const updateMutation = useMutation({
     mutationFn: (payload: CreateEventPayload) => eventService.update(id!, payload),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['allEvents'] });
+      queryClient.invalidateQueries({ queryKey: ['mine'] });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
       queryClient.invalidateQueries({ queryKey: ['event', id] });
       Alert.alert('Success!', 'Event updated successfully!', [
         { text: 'Go Back', onPress: () => router.back() },
@@ -93,6 +91,12 @@ export default function EditEventScreen() {
 
   const handleSubmit = () => {
     if (!validate()) return;
+    const min = Number(participation.min);
+    const max = Number(participation.max);
+    if (participation.mode === 'team' && (!Number.isInteger(min) || !Number.isInteger(max) || min < 2 || max < min)) {
+      Alert.alert('Invalid team size', 'Use whole numbers, with at least two members and maximum at least minimum.');
+      return;
+    }
     updateMutation.mutate({
       title: title.trim(),
       description: description.trim() || undefined,
@@ -102,6 +106,8 @@ export default function EditEventScreen() {
       department: department.trim() || undefined,
       type,
       club: club.trim() || undefined,
+      participationType: participation.mode,
+      ...(participation.mode === 'team' ? { minTeamSize: min, maxTeamSize: max } : {}),
       maxParticipants: parseInt(maxParticipants) || 100,
     });
   };
@@ -142,6 +148,7 @@ export default function EditEventScreen() {
 
             <Input label="Club / Organization" placeholder="AI Consortium" value={club} onChangeText={setClub} leftIcon={<Ionicons name="people-outline" size={18} color={Colors.mutedForeground} />} containerStyle={styles.input} />
             <Input label="Max Participants" placeholder="100" value={maxParticipants} onChangeText={setMaxParticipants} keyboardType="numeric" leftIcon={<Ionicons name="person-add-outline" size={18} color={Colors.mutedForeground} />} containerStyle={styles.input} />
+            <ParticipationFields value={participation} onChange={setParticipation} />
           </Card>
 
           <Button

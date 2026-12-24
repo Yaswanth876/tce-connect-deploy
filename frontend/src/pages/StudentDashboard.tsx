@@ -45,12 +45,13 @@ export default function StudentDashboard() {
       });
   }, [token]);
 
-  // Calculate stats
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const cancelled = registeredEvents.filter(event => event.status === 'cancelled');
   const upcomingEvents = registeredEvents.filter(
-    (event) => new Date(event.date) >= new Date()
+    (event) => event.status !== 'cancelled' && event.eventDateKey >= today
   );
   const attendedEvents = registeredEvents.filter(
-    (event) => new Date(event.date) < new Date()
+    (event) => event.status !== 'cancelled' && event.eventDateKey < today
   );
 
   const containerVariants = shouldReduceMotion ? {} : staggerContainer;
@@ -144,6 +145,15 @@ export default function StudentDashboard() {
             </Card>
           </motion.div>
 
+          {cancelled.length > 0 && (
+            <Card className="space-y-2 border-destructive/40 p-6">
+              <h2 className="text-xl font-semibold">Cancelled events</h2>
+              {cancelled.map(event => (
+                <p key={event._id}>{event.title} ? {event.eventDateKey} ? <strong className="text-destructive">Cancelled</strong></p>
+              ))}
+            </Card>
+          )}
+
           {/* Upcoming Events */}
           <motion.div variants={itemVariants}>
             <Card className="p-6">
@@ -187,7 +197,7 @@ export default function StudentDashboard() {
                           <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
                             <div className="flex items-center gap-1">
                               <Calendar className="h-4 w-4" />
-                              {new Date(event.date).toLocaleDateString('en-US', {
+                              {new Date(event.date).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
                                 weekday: 'short',
                                 year: 'numeric',
                                 month: 'short',
@@ -202,7 +212,7 @@ export default function StudentDashboard() {
                             )}
                             <div className="flex items-center gap-1">
                               <Users className="h-4 w-4" />
-                              {event.participants?.length || 0} registered
+                              {event.participantCount || 0} registered
                             </div>
                           </div>
                         </div>
@@ -243,7 +253,7 @@ export default function StudentDashboard() {
                           <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
                             <div className="flex items-center gap-1">
                               <Calendar className="h-4 w-4" />
-                              {new Date(event.date).toLocaleDateString()}
+                              {event.eventDateKey}
                             </div>
                             {event.venue && (
                               <div className="flex items-center gap-1">

@@ -35,10 +35,9 @@ export interface RegisterPayload {
   name: string;
   email: string;
   password: string;
-  role: 'student' | 'organizer';
   department?: string;
   year?: string;
-  registerNumber?: string;
+  registerNumber: string;
 }
 
 export interface Event {
@@ -54,7 +53,15 @@ export interface Event {
   club?: string;
   maxParticipants: number;
   organizer: User | string;
-  participants: (User | string)[];
+  participantCount: number;
+  seatsTaken: number;
+  isRegistered?: boolean;
+  eventDateKey: string;
+  status: 'published' | 'cancelled';
+  participationType: 'solo' | 'team';
+  minTeamSize?: number;
+  maxTeamSize?: number;
+  teamCount?: number;
   createdAt?: string;
   updatedAt?: string;
 }
@@ -69,6 +76,9 @@ export interface CreateEventPayload {
   type?: 'technical' | 'cultural' | 'sports';
   club?: string;
   maxParticipants?: number;
+  participationType?: 'solo' | 'team';
+  minTeamSize?: number;
+  maxTeamSize?: number;
 }
 
 export interface Club {

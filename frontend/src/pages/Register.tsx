@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Card } from "@/components/ui/card";
@@ -18,7 +18,6 @@ export default function Register() {
   const [department, setDepartment] = useState("");
   const [year, setYear] = useState("");
   const [registerNumber, setRegisterNumber] = useState("");
-  const [role, setRole] = useState("student");
   const [isLoading, setIsLoading] = useState(false);
   const [errors, setErrors] = useState({
     name: "",
@@ -30,6 +29,7 @@ export default function Register() {
     registerNumber: ""
   });
   const navigate = useNavigate();
+  const location = useLocation();
   const shouldReduceMotion = useReducedMotion();
 
   const validateEmail = (email: string): boolean => {
@@ -57,8 +57,8 @@ export default function Register() {
     if (!email) {
       newErrors.email = "Email is required";
       isValid = false;
-    } else if (!validateEmail(email)) {
-      newErrors.email = "Please enter a valid email address";
+    } else if (!validateEmail(email.trim()) || !email.trim().toLowerCase().endsWith("@student.tce.edu")) {
+      newErrors.email = "Use your @student.tce.edu email";
       isValid = false;
     }
 
@@ -78,21 +78,19 @@ export default function Register() {
       isValid = false;
     }
 
-    if (role === "student") {
-      if (!department || department.trim().length < 2) {
-        newErrors.department = "Department is required for students";
-        isValid = false;
-      }
+    if (!department || department.trim().length < 2) {
+      newErrors.department = "Department is required for students";
+      isValid = false;
+    }
 
-      if (!year) {
-        newErrors.year = "Year of study is required for students";
-        isValid = false;
-      }
+    if (!year) {
+      newErrors.year = "Year of study is required for students";
+      isValid = false;
+    }
 
-      if (!registerNumber || registerNumber.trim().length < 2) {
-        newErrors.registerNumber = "Register number is required for students";
-        isValid = false;
-      }
+    if (!registerNumber || registerNumber.trim().length < 2) {
+      newErrors.registerNumber = "Register number is required for students";
+      isValid = false;
     }
 
     setErrors(newErrors);
@@ -128,7 +126,6 @@ export default function Register() {
           name,
           email,
           password,
-          role,
           department,
           year,
           registerNumber
@@ -145,12 +142,11 @@ export default function Register() {
         description: "You can now login with your credentials.",
       });
 
-      // Navigate after a short delay
-      setTimeout(() => navigate("/login"), 1000);
-    } catch (err: any) {
+      navigate("/login", { state: location.state, replace: true });
+    } catch (err) {
       setIsLoading(false);
       toast.error("Registration failed", {
-        description: err.message || "Please check your information and try again.",
+        description: err instanceof Error ? err.message : "Please check your information and try again.",
       });
     }
   };
@@ -329,24 +325,8 @@ export default function Register() {
                   <FieldError id="confirmPassword-error" message={errors.confirmPassword} />
                 </motion.div>
 
-                {/* Role Selection */}
-                <motion.div variants={fieldVariants} className="space-y-2">
-                  <Label htmlFor="role" className="text-sm font-medium">I am a</Label>
-                  <select
-                    id="role"
-                    value={role}
-                    onChange={e => setRole(e.target.value)}
-                    className="w-full h-11 border border-border rounded-md px-3 focus:border-primary transition-colors disabled:opacity-50"
-                    disabled={isLoading}
-                  >
-                    <option value="student">Student</option>
-                    <option value="organizer">Event Organizer</option>
-                  </select>
-                </motion.div>
-
                 {/* Student-specific fields */}
                 <AnimatePresence>
-                  {role === "student" && (
                     <motion.div
                       key="student-fields"
                       initial={shouldReduceMotion ? {} : { opacity: 0, height: 0 }}
@@ -439,7 +419,6 @@ export default function Register() {
                         </motion.div>
                       </motion.div>
                     </motion.div>
-                  )}
                 </AnimatePresence>
 
                 {/* Submit Button */}
@@ -466,9 +445,9 @@ export default function Register() {
                 {/* Login Link */}
                 <motion.p variants={fieldVariants} className="text-center text-sm text-muted-foreground">
                   Already have an account?{" "}
-                  <a href="/login" className="text-primary hover:underline font-medium">
+                  <Link to="/login" state={location.state} className="text-primary hover:underline font-medium">
                     Sign in
-                  </a>
+                  </Link>
                 </motion.p>
               </motion.form>
             </div>

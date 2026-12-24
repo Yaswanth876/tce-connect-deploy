@@ -122,7 +122,7 @@ The TCE Connect backend is a robust RESTful API server that powers the campus ev
 - User profile creation and updates
 - Password encryption
 - Email validation
-- Role assignment (student/organizer)
+- Public student signup and admin-only organizer creation
 
 ### Club Management
 
@@ -275,58 +275,54 @@ Authorization: Bearer <your_jwt_token>
 
 ### 🔐 User Routes
 
-#### Register User
-```http
-POST /api/users/register
-Content-Type: application/json
+#### Student signup
 
-{
-  "name": "John Doe",
-  "email": "john@tce.edu",
-  "password": "password123",
-  "role": "student"
-}
-```
+`POST /api/users/register` always creates a student. Send a unique register number and a student email. The server ignores any role in the request.
 
-**Response:**
 ```json
 {
-  "token": "eyJhbGciOiJIUzI1NiIs...",
-  "user": {
-    "id": "6547...",
-    "name": "John Doe",
-    "email": "john@tce.edu",
-    "role": "student"
-  }
+  "name": "John Doe",
+  "email": "john@student.tce.edu",
+  "password": "<student password>",
+  "registerNumber": "TEST001"
 }
 ```
 
-#### Login User
+A successful signup returns HTTP 201 with a confirmation message. Sign in separately to obtain a session.
+
+#### Organizer provisioning
+
+An authenticated admin uses `POST /api/admin/organizers` with name, email, password and optional department. The server assigns the organizer role.
+
+#### Shared student and organizer login
+
 ```http
 POST /api/users/login
 Content-Type: application/json
 
 {
-  "email": "john@tce.edu",
-  "password": "password123"
+  "email": "john@student.tce.edu",
+  "password": "<student password>"
 }
 ```
 
+The response contains a token and a user object with id, name, email and role. Route the user according to the returned role. Administrators use `POST /api/admin/login`. See the [API contract](../docs/API_CONTRACT.md) for errors and access rules.
+
 #### Get User Profile (Protected)
 ```http
-GET /api/users/profile
+GET /api/users/me
 Authorization: Bearer <token>
 ```
 
 #### Update User Profile (Protected)
 ```http
-PUT /api/users/profile
+PUT /api/users/me
 Authorization: Bearer <token>
 Content-Type: application/json
 
 {
   "name": "John Smith",
-  "email": "john.smith@tce.edu"
+  "department": "Computer Science"
 }
 ```
 
@@ -432,7 +428,7 @@ GET /api/clubs
   name: String (required),
   email: String (required, unique),
   password: String (required, hashed),
-  role: String (enum: ['student', 'organizer'], default: 'student'),
+  role: String (enum: ['student', 'organizer', 'admin'], default: 'student'),
   createdAt: Date (auto),
   updatedAt: Date (auto)
 }
@@ -477,7 +473,7 @@ GET /api/clubs
 
 ### JWT Token Flow
 
-1. **User Registration/Login**
+1. **Login**
    - User provides credentials
    - Server validates and creates JWT token
    - Token returned to client
@@ -485,16 +481,14 @@ GET /api/clubs
 2. **Protected Requests**
    - Client sends token in Authorization header
    - Middleware verifies token
-   - Request proceeds if valid
+   - Middleware reads the current role from the database before checking permissions
 
 3. **Token Payload**
 ```javascript
 {
   userId: "6547...",
-  email: "user@tce.edu",
-  role: "student",
   iat: 1699876543,
-  exp: 1700481343
+  exp: 1699962943
 }
 ```
 
@@ -613,12 +607,12 @@ git push origin main
 # Register user
 curl -X POST http://localhost:5000/api/users/register \
   -H "Content-Type: application/json" \
-  -d '{"name":"Test User","email":"test@tce.edu","password":"test123","role":"student"}'
+  -d '{"name":"Test User","email":"test@student.tce.edu","password":"test123","registerNumber":"TEST002"}'
 
 # Login
 curl -X POST http://localhost:5000/api/users/login \
   -H "Content-Type: application/json" \
-  -d '{"email":"test@tce.edu","password":"test123"}'
+  -d '{"email":"test@student.tce.edu","password":"test123"}'
 
 # Get events
 curl http://localhost:5000/api/events
@@ -629,7 +623,7 @@ curl http://localhost:5000/api/events
 # Register user
 Invoke-RestMethod -Uri "http://localhost:5000/api/users/register" `
   -Method POST `
-  -Body (@{name="Test User"; email="test@tce.edu"; password="test123"; role="student"} | ConvertTo-Json) `
+  -Body (@{name="Test User"; email="test@student.tce.edu"; password="test123"; registerNumber="TEST002"} | ConvertTo-Json) `
   -ContentType "application/json"
 ```
 

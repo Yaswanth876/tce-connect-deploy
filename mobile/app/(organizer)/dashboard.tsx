@@ -1,3 +1,4 @@
+import EventHistory from '../../components/EventHistory';
 import React, { useState } from 'react';
 import {
   View,
@@ -26,7 +27,7 @@ import type { Event } from '../../types';
 
 function formatDate(d: string) {
   try {
-    return new Date(d).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' });
+    return new Date(d).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata', month: 'short', day: 'numeric', year: 'numeric' });
   } catch { return d; }
 }
 
@@ -36,38 +37,40 @@ export default function OrganizerDashboardScreen() {
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
 
-  const { data: allEvents = [], isLoading, refetch, isRefetching } = useQuery({
-    queryKey: ['allEvents'],
-    queryFn: eventService.getAll,
+  const [selected, setSelected] = useState<Event | null>(null);
+  const [filter, setFilter] = useState('Upcoming');
+  const { data: myEvents = [], isLoading, refetch, isRefetching, isError } = useQuery({
+    queryKey: ['mine', user?.id],
+    queryFn: eventService.mine,
+    staleTime: 0
   });
-
-  // Filter to only show organizer's own events
-  const myEvents = allEvents.filter((e) => {
-    const orgId = typeof e.organizer === 'object' ? (e.organizer as any)?._id : e.organizer;
-    return orgId === user?.id;
-  });
-
-  const upcomingCount = myEvents.filter((e) => new Date(e.date) >= new Date()).length;
-  const totalParticipants = myEvents.reduce((sum, e) => sum + (e.participants?.length || 0), 0);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const group = (event: Event) => event.status === 'cancelled' ? 'Cancelled' :
+    event.eventDateKey < today ? 'Past' : 'Upcoming';
+  const upcomingCount = myEvents.filter(event => group(event) === 'Upcoming').length;
+  const totalParticipants = myEvents.reduce((sum, e) => sum + (e.participantCount ?? 0), 0);
 
   const deleteMutation = useMutation({
     mutationFn: eventService.delete,
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: ['allEvents'] });
+    onSuccess: (_, id) => {
+      setFilter('Cancelled');
+      queryClient.invalidateQueries({ queryKey: ['mine'] });
+      queryClient.invalidateQueries({ queryKey: ['event', id] });
+      queryClient.invalidateQueries({ queryKey: ['events'] });
     },
     onError: (err: any) => {
-      Alert.alert('Error', err.response?.data?.error || 'Failed to delete event');
+      Alert.alert('Error', err.response?.data?.error || 'Failed to cancel event');
     },
   });
 
   const handleDelete = (event: Event) => {
     Alert.alert(
-      'Delete Event',
-      `Are you sure you want to delete "${event.title}"?`,
+      'Cancel event?',
+      `Are you sure you want to cancel "${event.title}"?`,
       [
-        { text: 'Cancel', style: 'cancel' },
+        { text: 'Keep event', style: 'cancel' },
         {
-          text: 'Delete',
+          text: 'Cancel event',
           style: 'destructive',
           onPress: () => deleteMutation.mutate(event._id),
         },
@@ -99,7 +102,7 @@ export default function OrganizerDashboardScreen() {
       </View>
 
       <FlatList
-        data={myEvents}
+        data={myEvents.filter(event => group(event) === filter)}
         keyExtractor={(item) => item._id}
         refreshControl={
           <RefreshControl refreshing={isRefetching} onRefresh={refetch} colors={[Colors.primary]} tintColor={Colors.primary} />
@@ -122,7 +125,14 @@ export default function OrganizerDashboardScreen() {
               style={styles.createBtn}
             />
 
-            <Text style={styles.sectionTitle}>My Events ({myEvents.length})</Text>
+            <Text style={styles.sectionTitle}>Event history</Text>
+            <View style={{ flexDirection: 'row', gap: 4 }}>
+              {['Upcoming', 'Past', 'Cancelled'].map(tab => (
+                <Button key={tab} size="sm" style={{ flex: 1 }} title={tab}
+                  variant={filter === tab ? 'primary' : 'outline'} onPress={() => setFilter(tab)} />
+              ))}
+            </View>
+            {isError && <Button title="Retry loading events" onPress={() => refetch()} />}
           </View>
         }
         renderItem={({ item }) => (
@@ -130,12 +140,7 @@ export default function OrganizerDashboardScreen() {
             event={item}
             onEdit={() => router.push(`/(organizer)/edit-event/${item._id}` as any)}
             onDelete={() => handleDelete(item)}
-            onViewParticipants={() =>
-              Alert.alert(
-                `${item.title} — Participants`,
-                `${item.participants?.length || 0} / ${item.maxParticipants} registered`
-              )
-            }
+            onViewParticipants={() => setSelected(item)}
           />
         )}
         ItemSeparatorComponent={() => <View style={{ height: 12 }} />}
@@ -144,13 +149,14 @@ export default function OrganizerDashboardScreen() {
         ListEmptyComponent={
           <EmptyState
             icon="calendar-outline"
-            title="No events yet"
+            title={"No " + filter.toLowerCase() + " events"}
             description="Create your first event to get started!"
             actionLabel="Create Event"
             onAction={() => router.push('/(organizer)/create-event')}
           />
         }
       />
+      {selected && <EventHistory event={selected} close={() => setSelected(null)} />}
     </View>
   );
 }
@@ -166,7 +172,7 @@ function OrganizerEventCard({
   onDelete: () => void;
   onViewParticipants: () => void;
 }) {
-  const isUpcoming = new Date(event.date) >= new Date();
+  const isUpcoming = event.eventDateKey >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
   return (
     <Card style={styles.eventCard} noPadding>
@@ -176,7 +182,7 @@ function OrganizerEventCard({
           variant={(event.type as any) || 'technical'}
           style={{ backgroundColor: 'rgba(255,255,255,0.20)', borderColor: 'rgba(255,255,255,0.40)' }}
         />
-        {!isUpcoming && (
+        {event.status === 'cancelled' ? <Text style={styles.pastBadge}>Cancelled</Text> : !isUpcoming && (
           <Text style={styles.pastBadge}>Past</Text>
         )}
       </View>
@@ -196,23 +202,24 @@ function OrganizerEventCard({
             <View style={styles.participantsInfo}>
               <Ionicons name="people-outline" size={13} color={Colors.primary} />
               <Text style={styles.participantsText}>
-                {event.participants?.length || 0} / {event.maxParticipants} participants
+                {event.participantCount ?? 0} / {event.maxParticipants} registered
               </Text>
             </View>
             <Ionicons name="chevron-forward" size={14} color={Colors.primary} />
           </View>
         </TouchableOpacity>
 
-        <View style={styles.actionRow}>
+        <Button variant="ghost" size="sm" title={'Timeline and participants (' + (event.teamCount ?? 0) + ' teams)'} onPress={onViewParticipants} />
+        {event.status === 'published' && <View style={styles.actionRow}>
           <TouchableOpacity style={styles.editBtn} onPress={onEdit} activeOpacity={0.8}>
             <Ionicons name="pencil-outline" size={15} color={Colors.primary} />
             <Text style={styles.editBtnText}>Edit</Text>
           </TouchableOpacity>
           <TouchableOpacity style={styles.deleteBtn} onPress={onDelete} activeOpacity={0.8}>
             <Ionicons name="trash-outline" size={15} color={Colors.destructive} />
-            <Text style={styles.deleteBtnText}>Delete</Text>
+            <Text style={styles.deleteBtnText}>Cancel event</Text>
           </TouchableOpacity>
-        </View>
+        </View>}
       </View>
     </Card>
   );

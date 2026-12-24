@@ -4,6 +4,7 @@
   "description": "Node.js + Express.js backend for TCE Connect with MongoDB Atlas integration",
   "main": "src/index.js",
   "scripts": {
+    "migrate:registrations": "node migrate-registrations.js",
     "start": "node src/index.js",
     "dev": "nodemon src/index.js",
     "seed": "node seed.js",
@@ -11,7 +12,9 @@
     "seed:organizers": "node seed-organizers.js",
     "seed:clubs": "node seed-clubs.js",
     "seed:all": "node create-admin.js && node seed-clubs.js && node seed-organizers.js && node seed.js",
-    "create-admin": "node create-admin.js"
+    "create-admin": "node create-admin.js",
+    "test": "jest --runInBand",
+    "check:duplicates": "node check-duplicates.js"
   },
   "keywords": [
     "nodejs",
@@ -31,6 +34,9 @@
     "mongoose": "^9.13.4"
   },
   "devDependencies": {
-    "nodemon": "^3.0.1"
+    "jest": "^30.5.2",
+    "mongodb-memory-server": "^12.1.0",
+    "nodemon": "^3.0.1",
+    "supertest": "^7.3.2"
   }
 }

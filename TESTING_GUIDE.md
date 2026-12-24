@@ -137,7 +137,7 @@ npm run dev
 ### Authentication Pages
 
 #### Register Page (`/register`)
-- [ ] Form displays all fields (Name, Email, Password, Confirm Password, Role)
+- [ ] Student signup collects name, student email, unique register number, password and confirmation
 - [ ] Email validation works (shows error for invalid email)
 - [ ] Password validation works (min 6 characters)
 - [ ] Password confirmation works (passwords must match)
@@ -148,13 +148,13 @@ npm run dev
 - [ ] Redirects to appropriate dashboard after registration
 
 #### Login Page (`/login`)
-- [ ] Form displays email, password, and role fields
+- [ ] Students and admin-created organizers use the same email and password form
 - [ ] Email validation works
 - [ ] Password validation works
 - [ ] Loading spinner shows during login
 - [ ] Success toast appears on successful login
 - [ ] Error toast appears on failure
-- [ ] Redirects to appropriate dashboard based on role
+- [ ] Redirects to the dashboard for the role returned by the server
 
 ### Protected Pages (Authentication Required)
 
@@ -342,17 +342,13 @@ npm run dev
 
 ### Test User Accounts
 
-Create these test accounts for testing:
+Use a local test database and unique test passwords.
 
-**Student Account:**
-- Email: `student@tce.edu`
-- Password: `student123`
-- Role: Student
-
-**Organizer Account:**
-- Email: `organizer@tce.edu`
-- Password: `organizer123`
-- Role: Organizer
+- Register a student at `student@student.tce.edu` with a unique register number.
+- As an admin, create two organizers through `POST /api/admin/organizers` or the admin dashboard.
+- Sign each account in through `POST /api/users/login` with email and password. Check the returned role.
+- Create an event as each organizer. Check that `GET /api/events/mine` lists only the caller's events. The other organizer must receive 403 for history, participants, edits and cancellation.
+- Check that a role submitted with public signup cannot grant organizer access.
 
 ### API Testing (Optional)
 
@@ -360,16 +356,17 @@ You can test backend APIs directly using:
 
 #### Using Browser
 - GET requests: Open in browser
-  - `http://localhost:5000/api/users`
+  - `http://localhost:5000/api/users` requires an admin token and returns 401 without it
   - `http://localhost:5000/api/events`
 
 #### Using PowerShell (curl)
 ```powershell
-# Register a user
-Invoke-RestMethod -Uri "http://localhost:5000/api/users/register" -Method POST -Body (@{name="Test User"; email="test@tce.edu"; password="test123"; role="student"} | ConvertTo-Json) -ContentType "application/json"
+# Set TEST_PASSWORD in the local environment before running these examples.
+# Register a student
+Invoke-RestMethod -Uri "http://localhost:5000/api/users/register" -Method POST -Body (@{name="Test User"; registerNumber="TEST003"; email="test@student.tce.edu"; password=$env:TEST_PASSWORD} | ConvertTo-Json) -ContentType "application/json"
 
 # Login
-Invoke-RestMethod -Uri "http://localhost:5000/api/users/login" -Method POST -Body (@{email="test@tce.edu"; password="test123"; role="student"} | ConvertTo-Json) -ContentType "application/json"
+Invoke-RestMethod -Uri "http://localhost:5000/api/users/login" -Method POST -Body (@{email="test@student.tce.edu"; password=$env:TEST_PASSWORD} | ConvertTo-Json) -ContentType "application/json"
 
 # Get all events
 Invoke-RestMethod -Uri "http://localhost:5000/api/events" -Method GET

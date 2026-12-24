@@ -20,7 +20,6 @@ import { Colors } from '../../theme/colors';
 import { authService } from '../../services/authService';
 import { DEPARTMENTS, YEARS } from '../../constants/clubs';
 
-type Role = 'student' | 'organizer';
 
 interface FormErrors {
   name: string;
@@ -43,7 +42,6 @@ export default function RegisterScreen() {
   const [department, setDepartment] = useState('');
   const [year, setYear] = useState('');
   const [registerNumber, setRegisterNumber] = useState('');
-  const [role, setRole] = useState<Role>('student');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -59,17 +57,15 @@ export default function RegisterScreen() {
 
     if (!name || name.trim().length < 2) { e.name = 'Name must be at least 2 characters'; valid = false; }
     if (!email) { e.email = 'Email is required'; valid = false; }
-    else if (!validateEmail(email)) { e.email = 'Please enter a valid email address'; valid = false; }
+    else if (!validateEmail(email.trim()) || !email.trim().toLowerCase().endsWith('@student.tce.edu')) { e.email = 'Use your @student.tce.edu email'; valid = false; }
     if (!password) { e.password = 'Password is required'; valid = false; }
     else if (password.length < 6) { e.password = 'Password must be at least 6 characters'; valid = false; }
     if (!confirmPassword) { e.confirmPassword = 'Please confirm your password'; valid = false; }
     else if (password !== confirmPassword) { e.confirmPassword = 'Passwords do not match'; valid = false; }
 
-    if (role === 'student') {
-      if (!department || department.trim().length < 2) { e.department = 'Department is required'; valid = false; }
-      if (!year) { e.year = 'Year of study is required'; valid = false; }
-      if (!registerNumber || registerNumber.trim().length < 2) { e.registerNumber = 'Register number is required'; valid = false; }
-    }
+    if (!department || department.trim().length < 2) { e.department = 'Department is required'; valid = false; }
+    if (!year) { e.year = 'Year of study is required'; valid = false; }
+    if (!registerNumber || registerNumber.trim().length < 2) { e.registerNumber = 'Register number is required'; valid = false; }
 
     setErrors(e);
     return valid;
@@ -83,10 +79,9 @@ export default function RegisterScreen() {
         name: name.trim(),
         email: email.toLowerCase().trim(),
         password,
-        role,
-        department: role === 'student' ? department : undefined,
-        year: role === 'student' ? year : undefined,
-        registerNumber: role === 'student' ? registerNumber : undefined,
+        department,
+        year,
+        registerNumber,
       });
       Alert.alert(
         'Registration Successful!',
@@ -132,30 +127,6 @@ export default function RegisterScreen() {
 
           {/* Card */}
           <Card style={styles.card} elevated>
-            {/* Role Selection */}
-            <View style={styles.section}>
-              <Text style={styles.label}>I am a</Text>
-              <View style={styles.roleRow}>
-                {(['student', 'organizer'] as Role[]).map((r) => (
-                  <TouchableOpacity
-                    key={r}
-                    style={[styles.roleChip, role === r && styles.roleChipSelected]}
-                    onPress={() => setRole(r)}
-                    activeOpacity={0.8}
-                  >
-                    <Ionicons
-                      name={r === 'student' ? 'school-outline' : 'people-outline'}
-                      size={16}
-                      color={role === r ? Colors.white : Colors.primary}
-                    />
-                    <Text style={[styles.roleText, role === r && styles.roleTextSelected]}>
-                      {r === 'student' ? 'Student' : 'Event Organizer'}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            </View>
-
             {/* Name */}
             <Input
               label="Full Name"
@@ -210,8 +181,6 @@ export default function RegisterScreen() {
             />
 
             {/* Student-only fields */}
-            {role === 'student' && (
-              <>
                 <Input
                   label="Department"
                   placeholder="e.g. Computer Science Engineering"
@@ -249,8 +218,6 @@ export default function RegisterScreen() {
                   containerStyle={styles.inputGroup}
                   autoCapitalize="characters"
                 />
-              </>
-            )}
 
             {/* Submit */}
             <Button
@@ -329,25 +296,6 @@ const styles = StyleSheet.create({
     color: Colors.foreground,
     marginBottom: 6,
   },
-  roleRow: {
-    flexDirection: 'row',
-    gap: 10,
-  },
-  roleChip: {
-    flex: 1,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingVertical: 10,
-    borderRadius: 8,
-    borderWidth: 1.5,
-    borderColor: Colors.primary,
-    backgroundColor: Colors.white,
-  },
-  roleChipSelected: { backgroundColor: Colors.primary },
-  roleText: { fontSize: 12, fontFamily: 'Poppins_500Medium', color: Colors.primary },
-  roleTextSelected: { color: Colors.white },
   yearRow: {
     flexDirection: 'row',
     gap: 8,

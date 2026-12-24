@@ -1,3 +1,4 @@
+import TeamPanel from '@/components/TeamPanel';
 import { useParams, useNavigate } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { BottomNav } from "@/components/BottomNav";
@@ -607,10 +608,15 @@ export default function EventDetails() {
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
 
+  const [revision, refresh] = useState(0);
+
   // Fetch event from API
   useEffect(() => {
     setLoading(true);
-    fetch(`${API_BASE_URL}/events/${id}`)
+    const token = localStorage.getItem("tce_token");
+    fetch(`${API_BASE_URL}/events/${id}`, {
+      headers: token ? { Authorization: "Bearer " + token } : {}
+    })
       .then((res) => {
         if (!res.ok) {
           throw new Error(`Event not found (Status: ${res.status})`);
@@ -622,18 +628,12 @@ export default function EventDetails() {
         const formattedEvent = {
           ...data,
           id: data._id,
-          date: data.date ? new Date(data.date).toLocaleDateString('en-US', {
-            year: 'numeric',
-            month: 'long',
-            day: 'numeric'
-          }) : 'TBA',
           time: data.time || 'TBA',
           category: data.type ? data.type.charAt(0).toUpperCase() + data.type.slice(1) : 'General',
           organizer: data.organizer?.name || data.organizer?.email || 'TCE Administration',
           organizerId: data.organizer?._id || data.organizer,
           club: data.club || '',
           maxParticipants: data.maxParticipants || 100,
-          registered: data.participants?.length || 0,
           highlights: data.highlights || [],
           requirements: data.requirements || [],
           image: data.image || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'
@@ -641,12 +641,7 @@ export default function EventDetails() {
         
         setEvent(formattedEvent);
         
-        // Check if user is registered
-        const token = localStorage.getItem("tce_token");
-        const userId = localStorage.getItem("tce_user_id");
-        if (token && userId && data.participants) {
-          setIsRegistered(data.participants.some((p: any) => p._id === userId || p === userId));
-        }
+        setIsRegistered(Boolean(data.isRegistered));
         setLoading(false);
       })
       .catch((err) => {
@@ -656,7 +651,7 @@ export default function EventDetails() {
         });
         setLoading(false);
       });
-  }, [id]);
+  }, [id, revision]);
 
   const handleRegister = async () => {
     const token = localStorage.getItem("tce_token");
@@ -685,30 +680,9 @@ export default function EventDetails() {
       const data = await response.json();
       if (!response.ok) throw new Error(data.message || data.error || "Registration failed");
       
-      // Format the event data the same way as initial fetch
-      const formattedEvent = {
-        ...data,
-        id: data._id,
-        date: data.date ? new Date(data.date).toLocaleDateString('en-US', {
-          year: 'numeric',
-          month: 'long',
-          day: 'numeric'
-        }) : 'TBA',
-        time: data.time || 'TBA',
-        category: data.type ? data.type.charAt(0).toUpperCase() + data.type.slice(1) : 'General',
-        organizer: data.organizer?.name || data.organizer?.email || 'TCE Administration',
-        organizerId: data.organizer?._id || data.organizer,
-        club: data.club || '',
-        maxParticipants: data.maxParticipants || 100,
-        registered: data.participants?.length || 0,
-        highlights: data.highlights || [],
-        requirements: data.requirements || [],
-        image: data.image || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'
-      };
-      
-      setEvent(formattedEvent);
-      setIsRegistered(!isRegistered);
-      
+      setEvent({ ...event, participantCount: data.participantCount, seatsTaken: data.seatsTaken });
+      setIsRegistered(Boolean(data.isRegistered));
+
       // Show success toast
       if (isRegistered) {
         toast.success("Registration cancelled", {
@@ -766,13 +740,19 @@ export default function EventDetails() {
     }
   };
 
-  const participantCount = event.participants?.length || 0;
+  const participantCount = event.participantCount ?? 0;
   const maxParticipants = event.maxParticipants || 100;
   const progressPercentage = (participantCount / maxParticipants) * 100;
   
   // Check if current user is the organizer
   const userId = localStorage.getItem("tce_user_id");
-  const isOrganizer = event.organizerId === userId;
+  const isOrganizer = Boolean(userId && event.organizerId === userId);
+  const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+  const role = localStorage.getItem('tce_user_role');
+  const unavailable = event.status === 'cancelled' ? 'Event cancelled'
+    : event.eventDateKey < today ? 'This event has ended'
+    : event.participationType === 'team' ? 'Team registration required'
+    : role && role !== 'student' && !isOrganizer ? 'Only students can register' : null;
 
   return (
     <div className="flex flex-col min-h-screen bg-background">
@@ -824,7 +804,7 @@ export default function EventDetails() {
                     <div>
                       <p className="font-medium">Date</p>
                       <p className="text-sm text-muted-foreground">
-                        {new Date(event.date).toLocaleDateString("en-US", {
+                        {new Date(event.date).toLocaleDateString("en-US", { timeZone: "Asia/Kolkata",
                           weekday: "long",
                           year: "numeric",
                           month: "long",
@@ -926,7 +906,11 @@ export default function EventDetails() {
             {/* Sidebar - Registration Card */}
             <div className="lg:col-span-1">
               <Card className="p-6 sticky top-20">
-                {isOrganizer ? (
+                 {event.participationType === 'team' && event.status === 'published' && event.eventDateKey >= today && (!role || role === 'student') ? (
+                  <TeamPanel key={event._id} eventId={event._id} registered={isRegistered}
+                    minimum={event.minTeamSize} maximum={event.maxTeamSize}
+                    full={participantCount >= maxParticipants} onChange={() => refresh(n => n + 1)} />
+                ) : unavailable ? <p className="font-semibold">{unavailable}</p> : isOrganizer ? (
                   <div className="space-y-4">
                     <h3 className="text-lg font-semibold mb-4">Your Event</h3>
                     <div className="bg-blue-50 border border-blue-200 rounded-lg p-4 text-center">
@@ -965,7 +949,7 @@ export default function EventDetails() {
                             Registration Successful!
                           </p>
                           <p className="text-sm text-green-600 mt-1">
-                            Check your email for confirmation
+                            View this event in your student dashboard.
                           </p>
                         </div>
                         <Button

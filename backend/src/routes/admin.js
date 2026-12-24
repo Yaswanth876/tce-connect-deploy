@@ -1,73 +1,40 @@
 const express = require('express');
 const router = express.Router();
+const teams = require('../services/teams');
+const mailer = require('../services/mailer');
+const Registration = require('../models/Registration');
+const mongoose = require('mongoose');
 const User = require('../models/User');
 const Event = require('../models/Event');
 const Club = require('../models/Club');
-const jwt = require('jsonwebtoken');
+const login = require('../services/login');
 const bcrypt = require('bcryptjs');
-const { authMiddleware } = require('../middleware/auth');
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
-// Admin middleware - checks if user is admin
-const adminMiddleware = async (req, res, next) => {
+const { validateAdminOrganizerCreation, validateLogin } = require('../middleware/validation');
+
+router.post('/organizers', authMiddleware, adminMiddleware, validateAdminOrganizerCreation, async (req, res) => {
   try {
-    if (req.user.role !== 'admin') {
-      return res.status(403).json({ message: 'Access denied. Admin only.' });
-    }
-    next();
-  } catch (error) {
-    res.status(403).json({ message: 'Access denied' });
-  }
-};
-
-// Admin login
-router.post('/login', async (req, res) => {
-  try {
-    const { email, password } = req.body;
-    
-    const user = await User.findOne({ email });
-    if (!user) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    // Check if user is admin
-    if (user.role !== 'admin') {
-      return res.status(403).json({ error: 'Access denied. Admin only.' });
-    }
-
-    const isMatch = await bcrypt.compare(password, user.password);
-    if (!isMatch) {
-      return res.status(401).json({ error: 'Invalid credentials' });
-    }
-
-    const token = jwt.sign(
-      { userId: user._id, role: user.role },
-      process.env.JWT_SECRET,
-      { expiresIn: '1d' }
-    );
-
-    res.json({
-      token,
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        role: user.role
-      }
+    const { name, email, password, department } = req.body;
+    const organizer = await User.create({
+      name, email, department, role: 'organizer', password: await bcrypt.hash(password, 10)
     });
-  } catch (error) {
-    console.error('Admin login error:', error);
-    res.status(500).json({ error: 'Server error' });
+    res.status(201).json(organizer);
+  } catch (err) {
+    if (err.code === 11000) {
+      return res.status(409).json({ error: 'Email or register number already in use' });
+    }
+    res.status(400).json({ error: 'Invalid organizer details' });
   }
 });
+
+router.post('/login', validateLogin, login('admin'));
 
 // Get analytics dashboard data
 router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const today = new Date();
-    today.setHours(0, 0, 0, 0);
-    
-    const tomorrow = new Date(today);
-    tomorrow.setDate(tomorrow.getDate() + 1);
+    const today = new Date(Event.dateKey(new Date()) + 'T00:00:00+05:30');
+    const tomorrow = new Date(today.getTime() + 86400000);
 
     // Total counts
     const totalUsers = await User.countDocuments();
@@ -76,6 +43,7 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
 
     // Today's events
     const todaysEvents = await Event.find({
+      status: { $ne: 'cancelled' },
       date: {
         $gte: today,
         $lt: tomorrow
@@ -84,11 +52,13 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
 
     // Past events
     const pastEvents = await Event.find({
+      status: { $ne: 'cancelled' },
       date: { $lt: today }
     }).populate('organizer', 'name email').sort({ date: -1 }).limit(10);
 
     // Upcoming events
     const upcomingEvents = await Event.find({
+      status: { $ne: 'cancelled' },
       date: { $gte: tomorrow }
     }).populate('organizer', 'name email').sort({ date: 1 }).limit(10);
 
@@ -104,9 +74,9 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
         activeClubs,
         todaysEventsCount: todaysEvents.length
       },
-      todaysEvents,
-      pastEvents,
-      upcomingEvents,
+      todaysEvents: todaysEvents.map(event => event.summary()),
+      pastEvents: pastEvents.map(event => event.summary()),
+      upcomingEvents: upcomingEvents.map(event => event.summary()),
       organizers
     });
   } catch (error) {
@@ -136,7 +106,7 @@ router.get('/events', authMiddleware, adminMiddleware, async (req, res) => {
       .populate('organizer', 'name email')
       .sort({ date: -1 });
     
-    res.json(events);
+    res.json(events.map(event => event.summary()));
   } catch (error) {
     console.error('Get events error:', error);
     res.status(500).json({ error: 'Server error' });
@@ -154,27 +124,32 @@ router.get('/clubs', authMiddleware, adminMiddleware, async (req, res) => {
   }
 });
 
-// Delete event
-router.delete('/events/:id', authMiddleware, adminMiddleware, async (req, res) => {
-  try {
-    const event = await Event.findByIdAndDelete(req.params.id);
-    if (!event) {
-      return res.status(404).json({ error: 'Event not found' });
-    }
-    res.json({ message: 'Event deleted successfully' });
-  } catch (error) {
-    console.error('Delete event error:', error);
-    res.status(500).json({ error: 'Server error' });
-  }
-});
+const record = require('../services/eventHistory');
+const { validateEventId } = require('../middleware/validation');
+router.delete('/events/:id', authMiddleware, adminMiddleware, validateEventId, record('cancelled'));
 
 // Delete user
 router.delete('/users/:id', authMiddleware, adminMiddleware, async (req, res) => {
   try {
-    const user = await User.findByIdAndDelete(req.params.id);
-    if (!user) {
+    const notices = await mongoose.connection.transaction(async session => {
+      const notices = [];
+      const memberships = await Registration.find({ student: req.params.id, team: { $ne: null } }).session(session);
+      for (const membership of memberships) {
+        const notice = await teams.leave(membership.team, req.params.id, session);
+        if (notice) notices.push(notice);
+      }
+      const removed = await User.findByIdAndDelete(req.params.id, { session });
+      if (!removed) return null;
+      const ids = await Registration.distinct('event', { student: removed._id }).session(session);
+      await Registration.deleteMany({ student: removed._id }, { session });
+      await Event.updateMany({ _id: { $in: ids }, seatsTaken: { $gt: 0 } },
+        { $inc: { seatsTaken: -1 } }, { session });
+      return notices;
+    });
+    if (!notices) {
       return res.status(404).json({ error: 'User not found' });
     }
+    for (const notice of notices) await mailer.notifyDisbanded(notice);
     res.json({ message: 'User deleted successfully' });
   } catch (error) {
     console.error('Delete user error:', error);

@@ -1,3 +1,4 @@
+import TeamPanel from '../../../components/TeamPanel';
 import React, { useState } from 'react';
 import {
   View,
@@ -23,7 +24,7 @@ import { Colors } from '../../../theme/colors';
 
 function formatDate(dateString: string): string {
   try {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
       weekday: 'long',
       year: 'numeric',
       month: 'long',
@@ -34,7 +35,7 @@ function formatDate(dateString: string): string {
 
 function formatDateShort(dateString: string): string {
   try {
-    return new Date(dateString).toLocaleDateString('en-US', {
+    return new Date(dateString).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
       year: 'numeric', month: 'short', day: 'numeric',
     });
   } catch { return dateString; }
@@ -53,7 +54,7 @@ export default function EventDetailScreen() {
     isError,
     refetch,
   } = useQuery({
-    queryKey: ['event', id],
+    queryKey: ['event', id, user?.id],
     queryFn: () => eventService.getById(id!),
     enabled: !!id,
   });
@@ -94,16 +95,11 @@ export default function EventDetailScreen() {
     );
   }
 
-  const participants = (event.participants || []) as any[];
-  const userId = user?.id;
-  const organizerId = typeof event.organizer === 'object' ? (event.organizer as any)?._id : event.organizer;
-  const isOrganizer = userId && organizerId && userId === organizerId;
-  const isRegistered = participants.some((p: any) =>
-    (typeof p === 'string' ? p : p?._id) === userId
-  );
-  const isFull = participants.length >= event.maxParticipants;
-  const spotsLeft = event.maxParticipants - participants.length;
-  const isUpcoming = new Date(event.date) >= new Date();
+  const participantCount = event.participantCount;
+  const isRegistered = Boolean(event.isRegistered);
+  const isFull = participantCount >= event.maxParticipants;
+  const spotsLeft = event.maxParticipants - participantCount;
+  const isUpcoming = event.eventDateKey >= new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
 
   const typeColors: Record<string, string[]> = {
     technical: [Colors.primary, Colors.primaryDark],
@@ -164,7 +160,7 @@ export default function EventDetailScreen() {
               <Ionicons name="people-outline" size={18} color={Colors.primary} />
               <Text style={styles.metaLabel}>Participants</Text>
               <Text style={styles.metaValue}>
-                {participants.length}/{event.maxParticipants}
+                {participantCount}/{event.maxParticipants}
               </Text>
             </View>
           </View>
@@ -175,7 +171,7 @@ export default function EventDetailScreen() {
               <View
                 style={[
                   styles.spotsFill,
-                  { width: `${(participants.length / event.maxParticipants) * 100}%` }
+                  { width: `${(participantCount / event.maxParticipants) * 100}%` }
                 ]}
               />
             </View>
@@ -212,7 +208,7 @@ export default function EventDetailScreen() {
           </View>
 
           {/* Action Button */}
-          {user && isUpcoming && !isOrganizer && (
+          {user?.role === 'student' && isUpcoming && event.status === 'published' && event.participationType === 'solo' && (
             <View style={styles.actionArea}>
               {isRegistered ? (
                 <>
@@ -259,10 +255,13 @@ export default function EventDetailScreen() {
             </View>
           )}
 
-          {!isUpcoming && (
+          {event.participationType === 'team' && user?.role === 'student' && isUpcoming && event.status === 'published' && (
+            <TeamPanel event={event} userId={user.id} />
+          )}
+          {(event.status === 'cancelled' || !isUpcoming) && (
             <View style={styles.pastEventBanner}>
               <Ionicons name="time-outline" size={16} color={Colors.mutedForeground} />
-              <Text style={styles.pastEventText}>This event has already passed.</Text>
+              <Text style={styles.pastEventText}>{event.status === 'cancelled' ? 'Event cancelled' : 'This event has already passed.'}</Text>
             </View>
           )}
         </View>

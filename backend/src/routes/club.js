@@ -1,3 +1,4 @@
+const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 const express = require('express');
 const router = express.Router();
 const Club = require('../models/Club');
@@ -9,18 +10,18 @@ router.get('/', async (req, res) => {
     const clubs = await Club.find();
     res.json(clubs);
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    res.status(500).json({ error: 'Request failed' });
   }
 });
 
 // Create a new club
-router.post('/', validateClub, async (req, res) => {
+router.post('/', authMiddleware, adminMiddleware, validateClub, async (req, res) => {
   try {
     const club = new Club(req.body);
     await club.save();
     res.status(201).json(club);
   } catch (err) {
-    res.status(400).json({ error: err.message });
+    res.status(400).json({ error: 'Request failed' });
   }
 });
 
