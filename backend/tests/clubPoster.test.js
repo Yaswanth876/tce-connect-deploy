@@ -1,5 +1,5 @@
 /** @jest-environment ./tests/environment.js */
-const { app, User, connection } = global.database;
+const { app, User, connection, setClubEmails } = global.database;
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 
@@ -40,11 +40,14 @@ function auth(roleOrKey) {
   return roleOrKey ? { Authorization: 'Bearer ' + tokens[roleOrKey] } : {};
 }
 
+let restoreClubs;
 beforeAll(async () => {
   await User.init();
-  process.env.CLUB_AI_ASSOCIATION_EMAIL = ` ${CLUB_EMAILS.ai.toUpperCase()} `;
-  process.env.CLUB_FORGE_EMAIL = CLUB_EMAILS.forge;
-  process.env.CLUB_DATA_INTELLIGENCE_EMAIL = CLUB_EMAILS.di;
+  restoreClubs = setClubEmails({
+    CLUB_AI_ASSOCIATION_EMAIL: ` ${CLUB_EMAILS.ai.toUpperCase()} `,
+    CLUB_FORGE_EMAIL: CLUB_EMAILS.forge,
+    CLUB_DATA_INTELLIGENCE_EMAIL: CLUB_EMAILS.di,
+  });
 
   const accounts = [
     ['ai', CLUB_EMAILS.ai, 'organizer'],
@@ -67,9 +70,7 @@ beforeAll(async () => {
 });
 
 afterAll(() => {
-  delete process.env.CLUB_AI_ASSOCIATION_EMAIL;
-  delete process.env.CLUB_FORGE_EMAIL;
-  delete process.env.CLUB_DATA_INTELLIGENCE_EMAIL;
+  restoreClubs?.();
 });
 
 test('all three authorized club emails auto-assign the right club and ignore body spoofing', async () => {
@@ -120,13 +121,12 @@ test('unauthorized organizer email and unconfigured env vars are blocked with 40
     .send(baseEvent)
     .expect(403);
 
-  const saved = process.env.CLUB_AI_ASSOCIATION_EMAIL;
-  delete process.env.CLUB_AI_ASSOCIATION_EMAIL;
+  const restoreUnset = setClubEmails({ CLUB_AI_ASSOCIATION_EMAIL: undefined });
   try {
     await request(app).get('/api/events/my-club').set(auth('ai')).expect(403);
     await request(app).post('/api/events').set(auth('ai')).send(baseEvent).expect(403);
   } finally {
-    process.env.CLUB_AI_ASSOCIATION_EMAIL = saved;
+    restoreUnset();
   }
 });
 

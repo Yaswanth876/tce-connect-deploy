@@ -1,5 +1,5 @@
 /** @jest-environment ./tests/environment.js */
-const { app, User, connection } = global.database;
+const { app, User, connection, setClubEmails } = global.database;
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const tokens = {};
@@ -21,8 +21,10 @@ async function call(method, path, role, status, body) {
 
 beforeAll(async () => {
   await User.init();
-  process.env.CLUB_AI_ASSOCIATION_EMAIL = 'organizer@student.tce.edu';
-  process.env.CLUB_FORGE_EMAIL = 'other@student.tce.edu';
+  setClubEmails({
+    CLUB_AI_ASSOCIATION_EMAIL: 'organizer@student.tce.edu',
+    CLUB_FORGE_EMAIL: 'other@student.tce.edu',
+  });
   for (const name of ['organizer', 'other', 'student', 'admin']) {
     const user = await User.create({
       name, role: name === 'other' ? 'organizer' : name,

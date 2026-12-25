@@ -1,5 +1,5 @@
 /** @jest-environment ./tests/environment.js */
-const { app, connection, User, secret, migrate } = global.database;
+const { app, connection, User, secret, migrate, setClubEmails } = global.database;
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const Event = connection.model('Event');
@@ -9,7 +9,7 @@ jest.setTimeout(60000);
 
 beforeAll(async () => {
   await Promise.all([Registration.init(), User.init(), Event.init()]);
-  process.env.CLUB_AI_ASSOCIATION_EMAIL = 'owner@example.org';
+  setClubEmails({ CLUB_AI_ASSOCIATION_EMAIL: 'owner@example.org' });
   owner = await User.create({ role: 'organizer', email: 'owner@example.org', name: 'Owner', password: 'unused' });
   students = await User.insertMany(Array.from({ length: 50 }, (_, i) => ({
     name: 'Test ' + i, email: i + '@student.tce.edu', registerNumber: String(i), password: 'unused'
