@@ -1,21 +1,24 @@
 const mongoose = require('mongoose');
 const Event = require('../models/Event');
 const History = require('../models/EventHistory');
-const User = require('../models/User');
 
 const Invite = require('../models/Invite');
 const Team = require('../models/Team');
 const { midnight } = require('./teams');
 const Registration = require('../models/Registration');
 const { roster, conflictMessage } = require('./registrations');
+const { resolveOrganizerClub } = require('../config/clubs');
+const { parsePosterPayload, uploadPoster, deletePoster } = require('./posters');
 
 const fields = [
-  'title', 'description', 'date', 'time', 'venue', 'department', 'type', 'club',
+  'title', 'description', 'date', 'time', 'venue', 'department', 'type',
   'maxParticipants', 'participationType', 'minTeamSize', 'maxTeamSize'
 ];
 
 function snapshot(event) {
-  return Object.fromEntries([...fields, 'eventDateKey', 'status'].map(key => [key, event[key] ?? null]));
+  return Object.fromEntries(
+    [...fields, 'club', 'posterUrl', 'eventDateKey', 'status'].map(key => [key, event[key] ?? null])
+  );
 }
 
 function fail(status, message) {
@@ -25,12 +28,35 @@ function fail(status, message) {
 // Re-read ownership and status on transaction retries, including concurrent cancellation.
 function record(action) {
   return async (req, res) => {
+    let uploadedPoster = null;
+    let previousPosterId = null;
     try {
+      const creating = action === 'created';
+      let organizerClub = null;
+
+      if (action !== 'cancelled') {
+        organizerClub = resolveOrganizerClub(req.user.email);
+        if (!organizerClub) {
+          return res.status(403).json({
+            error: 'Your account email is not authorized to organize events for an approved club.'
+          });
+        }
+
+        const hasPoster = Object.hasOwn(req.body || {}, 'poster') && req.body.poster !== null && req.body.poster !== undefined;
+        if (creating && !hasPoster) {
+          return res.status(400).json({ error: 'Event poster is required' });
+        }
+        if (hasPoster) {
+          const parsedPoster = parsePosterPayload(req.body.poster);
+          uploadedPoster = await uploadPoster(parsedPoster);
+        }
+      }
+
       const result = await mongoose.connection.transaction(async session => {
-        const creating = action === 'created';
+        previousPosterId = null;
         const event = creating
           ? new Event({ organizer: req.user.userId })
-          : await Event.findById(req.params.id).session(session);
+          : await Event.findById(req.params.id).select('+posterFileId').session(session);
         if (!event) fail(404, 'Event not found');
         if (req.user.role !== 'admin' && String(event.organizer) !== req.user.userId) {
           fail(403, 'Only the organizer can change this event');
@@ -50,9 +76,12 @@ function record(action) {
           for (const key of fields) {
             if (Object.hasOwn(req.body, key)) event[key] = req.body[key];
           }
-          if (creating && (!event.club || !event.club.trim())) {
-            const creator = await User.findById(req.user.userId).select('clubName').session(session);
-            if (creator?.clubName) event.club = creator.clubName;
+          // Always derive club from the authenticated organizer's email; never trust req.body.club.
+          event.club = organizerClub;
+          if (uploadedPoster) {
+            previousPosterId = event.posterFileId || null;
+            event.posterFileId = uploadedPoster.fileId;
+            event.posterUrl = uploadedPoster.url;
           }
         }
         if (event.seatsTaken > event.maxParticipants) fail(409, 'Capacity is below current registrations');
@@ -80,9 +109,16 @@ function record(action) {
         if (action === 'updated') await event.populate('organizer', 'name');
         return event.summary(req.user);
       });
+
+      if (uploadedPoster && previousPosterId && String(previousPosterId) !== String(uploadedPoster.fileId)) {
+        await deletePoster(previousPosterId);
+      }
       if (action === 'cancelled') return res.json({ message: 'Event cancelled' });
       res.status(action === 'created' ? 201 : 200).json(result);
     } catch (err) {
+      if (uploadedPoster) {
+        await deletePoster(uploadedPoster.fileId);
+      }
       if (err.code === 11000) {
         const error = await conflictMessage(err.keyValue?.student, err.keyValue?.eventDateKey)
           .catch(() => 'Student already registered on this date');
@@ -91,7 +127,7 @@ function record(action) {
       if (err.name === 'ValidationError') {
         return res.status(400).json({ error: err.errors.minTeamSize?.message || 'Invalid event fields' });
       }
-      if ([403, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message });
+      if ([400, 403, 404, 409].includes(err.status)) return res.status(err.status).json({ error: err.message });
       res.status(500).json({ error: 'Could not save event history' });
     }
   };

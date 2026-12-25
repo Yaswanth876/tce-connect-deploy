@@ -31,6 +31,24 @@ module.exports = class DatabaseEnvironment extends TestEnvironment {
           }
         }
       },
+      // Mutate the host process environment (outside Jest's isolated VM) for club mapping tests.
+      setClubEmails: (overrides = {}) => {
+        const keys = ['CLUB_AI_ASSOCIATION_EMAIL', 'CLUB_FORGE_EMAIL', 'CLUB_DATA_INTELLIGENCE_EMAIL'];
+        const previous = {};
+        for (const key of keys) {
+          previous[key] = process.env[key];
+          if (Object.hasOwn(overrides, key)) {
+            if (overrides[key] === undefined || overrides[key] === null) delete process.env[key];
+            else process.env[key] = overrides[key];
+          }
+        }
+        return () => {
+          for (const key of keys) {
+            if (previous[key] === undefined) delete process.env[key];
+            else process.env[key] = previous[key];
+          }
+        };
+      },
       mailer: require('../src/services/mailer'),
       secret: process.env.JWT_SECRET,
       app: require('../src/app'),

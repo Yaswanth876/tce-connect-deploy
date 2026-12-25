@@ -1,9 +1,14 @@
 /** @jest-environment ./tests/environment.js */
-const { app, User, connection } = global.database;
+const { app, User, connection, setClubEmails } = global.database;
 const request = require('supertest');
 const jwt = require('jsonwebtoken');
 const tokens = {};
-const input = { title: 'Robotics', date: '2030-01-01T18:30:00Z' };
+const poster = {
+  filename: 'poster.png',
+  mimeType: 'image/png',
+  data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+};
+const input = { title: 'Robotics', date: '2030-01-01T18:30:00Z', type: 'technical', poster };
 
 async function call(method, path, role, status, body) {
   const query = request(app)[method]('/api/' + path);
@@ -16,6 +21,10 @@ async function call(method, path, role, status, body) {
 
 beforeAll(async () => {
   await User.init();
+  setClubEmails({
+    CLUB_AI_ASSOCIATION_EMAIL: 'organizer@student.tce.edu',
+    CLUB_FORGE_EMAIL: 'other@student.tce.edu',
+  });
   for (const name of ['organizer', 'other', 'student', 'admin']) {
     const user = await User.create({
       name, role: name === 'other' ? 'organizer' : name,

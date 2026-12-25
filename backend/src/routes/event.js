@@ -1,4 +1,5 @@
 const express = require('express');
+const mongoose = require('mongoose');
 const router = express.Router();
 const Event = require('../models/Event');
 const { authMiddleware, optionalAuth, isOrganizer } = require('../middleware/auth');
@@ -9,6 +10,8 @@ const History = require('../models/EventHistory');
 const Registration = require('../models/Registration');
 const { changeRegistration, roster } = require('../services/registrations');
 const record = require('../services/eventHistory');
+const { resolveOrganizerClub } = require('../config/clubs');
+const { findPosterMeta, openPosterStream } = require('../services/posters');
 
 // Get all events (public)
 router.get('/', optionalAuth, async (req, res) => {
@@ -24,6 +27,40 @@ router.get('/', optionalAuth, async (req, res) => {
 });
 
 router.post('/', authMiddleware, isOrganizer, validateEvent, record('created'));
+
+router.get('/my-club', authMiddleware, isOrganizer, (req, res) => {
+  const club = resolveOrganizerClub(req.user.email);
+  if (!club) {
+    return res.status(403).json({
+      error: 'Your account email is not authorized to organize events for an approved club.'
+    });
+  }
+  res.json({ club, email: req.user.email });
+});
+
+router.get('/posters/:fileId', async (req, res) => {
+  try {
+    if (!mongoose.Types.ObjectId.isValid(req.params.fileId)) {
+      return res.status(400).json({ error: 'Invalid poster ID' });
+    }
+    const meta = await findPosterMeta(req.params.fileId);
+    if (!meta) return res.status(404).json({ error: 'Poster not found' });
+    const mimeType = meta.contentType || meta.metadata?.mimeType || 'image/jpeg';
+    res.set({
+      'Content-Type': mimeType,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'public, max-age=31536000, immutable',
+    });
+    const stream = openPosterStream(req.params.fileId);
+    stream.on('error', () => {
+      if (!res.headersSent) res.status(404).json({ error: 'Poster not found' });
+      else res.end();
+    });
+    stream.pipe(res);
+  } catch {
+    res.status(500).json({ error: 'Could not load poster' });
+  }
+});
 
 router.get('/mine', authMiddleware, isOrganizer, async (req, res) => {
   try {

@@ -1,5 +1,5 @@
 /** @jest-environment ./tests/environment.js */
-const { app, User, report, connection } = global.database;
+const { app, User, report, connection, setClubEmails } = global.database;
 const request = require('supertest');
 const bcrypt = require('bcryptjs');
 const { randomBytes } = require('crypto');
@@ -7,7 +7,12 @@ jest.setTimeout(180000);
 const password = randomBytes(16).toString('hex');
 const student = { name: 'Test', email: ' Test@student.tce.edu ', registerNumber: 'R1', password };
 const staff = { name: 'Staff', email: 'staff@tce.edu', password };
-const event = { title: 'Workshop', date: '2030-01-01' };
+const poster = {
+  filename: 'poster.png',
+  mimeType: 'image/png',
+  data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+};
+const event = { title: 'Workshop', date: '2030-01-01', type: 'technical', poster };
 let admin, learner, organizer;
 
 async function api(method, path, status, token, body) {
@@ -22,6 +27,11 @@ async function api(method, path, status, token, body) {
 
 beforeAll(async () => {
   await User.init();
+  setClubEmails({
+    CLUB_AI_ASSOCIATION_EMAIL: staff.email,
+    CLUB_FORGE_EMAIL: 'alpha@tce.edu',
+    CLUB_DATA_INTELLIGENCE_EMAIL: 'beta@tce.edu',
+  });
   const email = 'admin@example.org';
   await User.create({ name: 'Admin', email, role: 'admin', password: await bcrypt.hash(password, 4) });
   admin = (await api('post', 'admin/login', 200, null, { email, password })).token;
@@ -170,7 +180,7 @@ test('two admin-created organizers sign in through the shared route and manage o
   await api('delete', 'events/' + other._id, 403, beta.token);
 });
 
-test('organizer clubName propagates to login, analytics and created events; admin can delete organizers', async () => {
+test('organizer clubName propagates to login and analytics; unmapped organizer cannot post events; admin can delete organizers', async () => {
   const clubEmail = 'club.lead@tce.edu';
   const created = await api('post', 'admin/organizers', 201, admin, {
     name: 'Club Lead',
@@ -191,8 +201,11 @@ test('organizer clubName propagates to login, analytics and created events; admi
     clubName: 'AI Consortium'
   });
 
-  const clubEvent = await api('post', 'events', 201, session.token, event);
-  expect(clubEvent.club).toBe('AI Consortium');
+  // Unmapped organizer email is blocked from creating events by the strict 3-club rule.
+  await api('post', 'events', 403, session.token, event);
+  // Authorized club organizer email creates an event with its mapped club.
+  const clubEvent = await api('post', 'events', 201, organizer, event);
+  expect(clubEvent.club).toBe('AI Association');
 
   // Non-admins cannot delete organizers; invalid IDs return 400; non-organizers return 404.
   await api('delete', 'admin/organizers/' + created._id, 401);
@@ -208,7 +221,7 @@ test('organizer clubName propagates to login, analytics and created events; admi
   const afterAnalytics = await api('get', 'admin/analytics', 200, admin);
   expect(afterAnalytics.organizers.some(o => o._id === created._id)).toBe(false);
 
-  // Deleted organizer tokens are immediately invalid, while their event remains readable.
+  // Deleted organizer tokens are immediately invalid, while existing events remain readable.
   await api('get', 'events/mine', 401, session.token);
   expect((await api('get', 'events/' + clubEvent._id, 200)).title).toBe(event.title);
 });
