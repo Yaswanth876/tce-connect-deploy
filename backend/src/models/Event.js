@@ -14,10 +14,12 @@ const eventSchema = new mongoose.Schema({
   department: { type: String, default: 'General' },
   type: { 
     type: String, 
-    enum: ['technical', 'cultural', 'sports'], 
+    enum: ['technical', 'non-technical', 'cultural', 'sports'], 
     default: 'technical' 
   },
   club: { type: String, default: '' },
+  posterUrl: { type: String, default: '' },
+  posterFileId: { type: mongoose.Schema.Types.ObjectId, select: false },
   maxParticipants: { type: Number, default: 100, min: 1, validate: Number.isSafeInteger },
   organizer: { type: mongoose.Schema.Types.ObjectId, ref: 'User' },
   seatsTaken: { type: Number, default: 0, min: 0 },
@@ -43,6 +45,7 @@ eventSchema.methods.summary = function (viewer, registered = false) {
   const event = this.toObject();
   delete event.participants; // Never expose legacy documents during rollout.
   delete event.archivedCount;
+  delete event.posterFileId;
   event.eventDateKey = calendar.format(this.date);
   event.participantCount = this.status === 'cancelled' ? this.archivedCount : this.seatsTaken;
   if (viewer?.role === 'student') {

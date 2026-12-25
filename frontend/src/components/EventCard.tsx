@@ -5,6 +5,7 @@ import { cn } from "@/lib/utils";
 import { useNavigate } from "react-router-dom";
 import { motion, useReducedMotion } from "framer-motion";
 import { scaleIn, cardHoverProps } from "@/lib/animations";
+import API_BASE_URL from "@/config/api";
 
 interface EventCardProps {
   id?: string;
@@ -12,8 +13,17 @@ interface EventCardProps {
   date: string;
   venue: string;
   department: string;
-  type?: "technical" | "cultural" | "sports";
+  club?: string;
+  posterUrl?: string;
+  type?: "technical" | "non-technical" | "cultural" | "sports";
   horizontal?: boolean;
+}
+
+function resolvePosterUrl(posterUrl?: string): string {
+  if (!posterUrl) return "";
+  if (/^https?:\/\//i.test(posterUrl) || posterUrl.startsWith("data:")) return posterUrl;
+  const origin = API_BASE_URL.replace(/\/api\/?$/i, "");
+  return `${origin}${posterUrl.startsWith("/") ? "" : "/"}${posterUrl}`;
 }
 
 export const EventCard = ({
@@ -22,6 +32,8 @@ export const EventCard = ({
   date,
   venue,
   department,
+  club,
+  posterUrl,
   type = "technical",
   horizontal = false,
 }: EventCardProps) => {
@@ -37,13 +49,18 @@ export const EventCard = ({
     navigate(`/events/${id}`);
   };
 
-  const normalizedType = (type || "technical").toLowerCase() as "technical" | "cultural" | "sports";
+  const normalizedType = (type || "technical").toLowerCase() as "technical" | "non-technical" | "cultural" | "sports";
 
   const typeConfig: Record<string, { badge: string; accentBar: string; indicator: string }> = {
     technical: {
       badge: "bg-primary/10 text-primary border-primary/20 hover:bg-primary/15",
       accentBar: "from-primary via-primary-light to-accent/60",
       indicator: "bg-primary",
+    },
+    "non-technical": {
+      badge: "bg-amber-50 text-amber-800 border-amber-200/80 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300 dark:border-amber-800",
+      accentBar: "from-amber-500 via-orange-400 to-yellow-400",
+      indicator: "bg-amber-600",
     },
     cultural: {
       badge: "bg-purple-50 text-purple-700 border-purple-200/80 hover:bg-purple-100 dark:bg-purple-950/40 dark:text-purple-300 dark:border-purple-800",
@@ -58,7 +75,10 @@ export const EventCard = ({
   };
 
   const currentTheme = typeConfig[normalizedType] || typeConfig.technical;
-  const typeLabel = normalizedType.charAt(0).toUpperCase() + normalizedType.slice(1);
+  const typeLabel = normalizedType === "non-technical"
+    ? "Non-Technical"
+    : normalizedType.charAt(0).toUpperCase() + normalizedType.slice(1);
+  const resolvedPoster = resolvePosterUrl(posterUrl);
 
   const cardMotionProps = shouldReduceMotion
     ? {}
@@ -134,6 +154,16 @@ export const EventCard = ({
       {/* Top subtle gradient accent line */}
       <div className={cn("h-1.5 w-full bg-gradient-to-r", currentTheme.accentBar)} />
 
+      {resolvedPoster && (
+        <div className="h-44 w-full overflow-hidden bg-muted border-b border-border/60">
+          <img
+            src={resolvedPoster}
+            alt={`${title} poster`}
+            className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+          />
+        </div>
+      )}
+
       <div className="p-5 flex-1 flex flex-col justify-between space-y-4">
         {/* Header: Tag + Department */}
         <div className="space-y-2.5">
@@ -147,9 +177,9 @@ export const EventCard = ({
               <span className={cn("w-1.5 h-1.5 rounded-full animate-pulse", currentTheme.indicator)} />
               {typeLabel}
             </span>
-            {department && (
-              <span className="text-[11px] font-medium text-muted-foreground tracking-tight uppercase bg-muted/60 px-2 py-0.5 rounded-md truncate max-w-[140px]" title={department}>
-                {department}
+            {(club || department) && (
+              <span className="text-[11px] font-medium text-muted-foreground tracking-tight uppercase bg-muted/60 px-2 py-0.5 rounded-md truncate max-w-[140px]" title={club || department}>
+                {club || department}
               </span>
             )}
           </div>

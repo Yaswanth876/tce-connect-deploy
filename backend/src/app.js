@@ -25,7 +25,12 @@ app.use(cors({
   credentials: true
 }));
 
-app.use(express.json());
+app.use((req, res, next) => {
+  const isEventWrite =
+    (req.method === 'POST' && req.path === '/api/events') ||
+    (req.method === 'PUT' && /^\/api\/events\/[a-f0-9]{24}$/i.test(req.path));
+  return express.json({ limit: isEventWrite ? '8mb' : '100kb' })(req, res, next);
+});
 
 app.get('/', (req, res) => {
   res.send('TCE Connect Backend API is running');
@@ -50,6 +55,9 @@ app.use('/api/admin', adminRoutes);
 
 
 app.use((err, req, res, next) => {
+  if (err.type === 'entity.too.large' || err.status === 413) {
+    return res.status(400).json({ error: 'Poster file exceeds the 5 MB size limit' });
+  }
   if (err.status === 400) return res.status(400).json({ error: 'Invalid request' });
   res.status(500).json({ error: 'Server error' });
 });

@@ -7,7 +7,12 @@ jest.setTimeout(180000);
 const password = randomBytes(16).toString('hex');
 const student = { name: 'Test', email: ' Test@student.tce.edu ', registerNumber: 'R1', password };
 const staff = { name: 'Staff', email: 'staff@tce.edu', password };
-const event = { title: 'Workshop', date: '2030-01-01' };
+const poster = {
+  filename: 'poster.png',
+  mimeType: 'image/png',
+  data: 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg=='
+};
+const event = { title: 'Workshop', date: '2030-01-01', type: 'technical', poster };
 let admin, learner, organizer;
 
 async function api(method, path, status, token, body) {
@@ -22,6 +27,9 @@ async function api(method, path, status, token, body) {
 
 beforeAll(async () => {
   await User.init();
+  process.env.CLUB_AI_ASSOCIATION_EMAIL = staff.email;
+  process.env.CLUB_FORGE_EMAIL = 'alpha@tce.edu';
+  process.env.CLUB_DATA_INTELLIGENCE_EMAIL = 'beta@tce.edu';
   const email = 'admin@example.org';
   await User.create({ name: 'Admin', email, role: 'admin', password: await bcrypt.hash(password, 4) });
   admin = (await api('post', 'admin/login', 200, null, { email, password })).token;

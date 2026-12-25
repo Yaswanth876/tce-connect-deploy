@@ -8,7 +8,7 @@ Source review of backend/src/index.js, routes, middleware and models. Prefix pat
 - User = {_id,name,email,role,department,year,registerNumber}. Passwords are never serialized.
 - Signup = {name,email,password,department?,year?,registerNumber}. Minimum password length 6. Requires @student.tce.edu and a unique trimmed register number. Role is always student. Email is trimmed and lowercased at signup and login.
 - Club input = {name,description?,members?,portalUrl?}. Members is a nonnegative integer. Club includes _id.
-- Event input = {title,date,description?,time?,venue?,department?,type?,club?,maxParticipants?,participationType?,minTeamSize?,maxTeamSize?}. ISO date, type technical/cultural/sports. Event adds _id, organizer ID on creation, participantCount, seatsTaken, eventDateKey, status, participationType and timestamps. Expanded event includes organizer {_id,name} and omits participants. Student bearer tokens add isRegistered on public reads and registration responses. Invalid supplied tokens return 401.
+- Event input = {title,date,description?,time?,venue?,department?,type,poster,maxParticipants?,participationType?,minTeamSize?,maxTeamSize?}. ISO date. `type` is required on create and must be `technical` or `non-technical` (legacy `cultural`/`sports` values remain readable in existing records). `poster` = {filename?,mimeType,data} is required on create and optional on update; accepts JPG, JPEG or PNG (validated by MIME type, extension and file magic bytes) up to 5 MB and stored persistently in MongoDB GridFS. `club` is never taken from the request body: the server derives it automatically from the authenticated organizer's email using `CLUB_AI_ASSOCIATION_EMAIL` → `AI Association`, `CLUB_FORGE_EMAIL` → `FORGE Club`, and `CLUB_DATA_INTELLIGENCE_EMAIL` → `Data Intelligence Club`. Event adds _id, organizer ID on creation, club, posterUrl, participantCount, seatsTaken, eventDateKey, status, participationType and timestamps (internal `posterFileId` is never returned). Expanded event includes organizer {_id,name} and omits participants. Student bearer tokens add isRegistered on public reads and registration responses. Invalid supplied tokens return 401.
 - Analytics = {stats:{totalUsers,totalEvents,activeClubs,todaysEventsCount},todaysEvents,pastEvents,upcomingEvents,organizers}. Admin event lists populate organizer name and email.
 
 | Method and path | Access | Body | Success | Additional errors |
@@ -24,12 +24,14 @@ Source review of backend/src/index.js, routes, middleware and models. Prefix pat
 | GET /clubs | Public | - | 200 Club[] | - |
 | POST /clubs | Admin | Club input | 201 Club | 400 |
 | GET /events | Public | - | 200 published Expanded event[] | 401 invalid supplied token |
+| GET /events/my-club | Organizer | - | 200 {club,email} | 401,403 unmapped email |
+| GET /events/posters/:fileId | Public | - | 200 image/jpeg or image/png | 400 invalid ID,404 |
 | GET /events/mine | Organizer | - | 200 own Event[] newest creation first with registrationCount and teamCount | 401,403 |
 | GET /events/:id/history | Owner/admin | - | 200 History[] newest first | 400,404 |
 | GET /events/:id/participants | Owner/admin | - | 200 {student,team?}[] | 400,404 |
-| POST /events | Organizer | Event input | 201 Event | 400 |
+| POST /events | Organizer | Event input | 201 Event | 400,403 unmapped email |
 | GET /events/:id | Public | - | 200 Expanded event | 400,404 |
-| PUT /events/:id | Organizer owner | Event input | 200 Expanded event | 400,404,409 |
+| PUT /events/:id | Organizer owner | Event input | 200 Expanded event | 400,403 unmapped email,404,409 |
 | DELETE /events/:id | Organizer owner | - | 200 Message, cancelled | 400,404,409 |
 | POST /events/:id/register | Student | - | 200 Expanded event | 400 team/ID,403 role,404,409 duplicate/date/full/past/cancelled |
 | DELETE /events/:id/register | Student | - | 200 Expanded event | 400 ID,403 role,404,409 absent/cancelled |

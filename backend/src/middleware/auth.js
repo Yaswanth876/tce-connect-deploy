@@ -7,9 +7,9 @@ async function authMiddleware(req, res, next) {
   const token = authHeader.split(' ')[1];
   try {
     const decoded = jwt.verify(token, process.env.JWT_SECRET);
-    const account = await require('../models/User').findById(decoded.userId).select('role');
+    const account = await require('../models/User').findById(decoded.userId).select('role email');
     if (!account) return res.status(401).json({ error: 'Invalid token' });
-    req.user = { userId: account.id, role: account.role };
+    req.user = { userId: account.id, role: account.role, email: account.email };
     next();
   } catch (err) {
     res.status(401).json({ error: 'Invalid token' });

@@ -51,6 +51,19 @@ const validateEvent = [
   body(['minTeamSize', 'maxTeamSize']).optional().isInt({ min: 2 }).withMessage('Invalid team size'),
   body('date').isString().bail().isISO8601({ strict: true }).withMessage('Valid date is required'),
   body('venue').optional().trim(),
+  body('type').custom((value, { req }) => {
+    const allowed = ['technical', 'non-technical'];
+    if (req.method === 'POST') {
+      if (typeof value !== 'string' || !allowed.includes(value.trim().toLowerCase())) {
+        throw new Error('Event type is required and must be Technical or Non-Technical');
+      }
+    } else if (value !== undefined) {
+      if (typeof value !== 'string' || !allowed.includes(value.trim().toLowerCase())) {
+        throw new Error('Event type must be Technical or Non-Technical');
+      }
+    }
+    return true;
+  }).customSanitizer(value => (typeof value === 'string' ? value.trim().toLowerCase() : value)),
   handleValidationErrors
 ];
 

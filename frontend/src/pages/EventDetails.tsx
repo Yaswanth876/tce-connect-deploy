@@ -625,18 +625,29 @@ export default function EventDetails() {
       })
       .then((data) => {
         // Format the event data
+        const normalizedType = typeof data.type === 'string' ? data.type.toLowerCase() : '';
+        const posterOrigin = API_BASE_URL.replace(/\/api\/?$/i, '');
+        const resolvedPoster = data.posterUrl
+          ? (/^https?:\/\//i.test(data.posterUrl) || data.posterUrl.startsWith('data:')
+              ? data.posterUrl
+              : `${posterOrigin}${data.posterUrl.startsWith('/') ? '' : '/'}${data.posterUrl}`)
+          : '';
         const formattedEvent = {
           ...data,
           id: data._id,
           time: data.time || 'TBA',
-          category: data.type ? data.type.charAt(0).toUpperCase() + data.type.slice(1) : 'General',
+          category: normalizedType === 'non-technical'
+            ? 'Non-Technical'
+            : normalizedType
+            ? normalizedType.charAt(0).toUpperCase() + normalizedType.slice(1)
+            : 'General',
           organizer: data.organizer?.name || data.organizer?.email || 'TCE Administration',
           organizerId: data.organizer?._id || data.organizer,
           club: data.club || '',
           maxParticipants: data.maxParticipants || 100,
           highlights: data.highlights || [],
           requirements: data.requirements || [],
-          image: data.image || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'
+          image: resolvedPoster || data.image || 'https://images.unsplash.com/photo-1540575467063-178a50c2df87?w=800'
         };
         
         setEvent(formattedEvent);

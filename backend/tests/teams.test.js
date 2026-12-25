@@ -13,6 +13,7 @@ jest.setTimeout(60000);
 
 beforeAll(async () => {
   await Promise.all([User.init(), Invite.init(), Registration.init(), Team.init(), Limit.init()]);
+  process.env.CLUB_AI_ASSOCIATION_EMAIL = 'owner@example.org';
   users = await User.insertMany(Array.from({ length: 6 }, (_, i) => ({
     name: 'Student ' + i, email: 'student' + i + '@student.tce.edu', registerNumber: String(i), password: 'unused'
   })));

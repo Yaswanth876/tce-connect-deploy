@@ -1,13 +1,14 @@
 import ParticipationFields from '@/components/ParticipationFields';
-import { useState, useEffect } from "react";
+import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, Users, Plus, Edit, Ban, BarChart3, History } from "lucide-react";
+import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -17,6 +18,10 @@ import {
   DialogTitle,
 } from "@/components/ui/dialog";
 import API_BASE_URL from "@/config/api";
+
+const MAX_POSTER_BYTES = 5 * 1024 * 1024;
+const ALLOWED_POSTER_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png']);
+const ALLOWED_POSTER_EXTENSIONS = /\.(jpe?g|png)$/i;
 
 interface EventItem {
   _id: string;
@@ -32,6 +37,7 @@ interface EventItem {
   department: string;
   type: string;
   club: string;
+  posterUrl?: string;
   participationType: 'solo' | 'team';
   minTeamSize?: number;
   maxTeamSize?: number;
@@ -50,8 +56,35 @@ interface Participant {
   student: { _id: string; name: string; email: string; role: string };
 }
 
+interface PosterUpload {
+  filename: string;
+  mimeType: string;
+  data: string;
+  size: number;
+}
+
 const tabs = ['Upcoming', 'Past', 'Cancelled'] as const;
 const todayIST = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kolkata' }).format(new Date());
+
+function resolvePosterUrl(posterUrl?: string): string {
+  if (!posterUrl) return '';
+  if (/^https?:\/\//i.test(posterUrl) || posterUrl.startsWith('data:')) return posterUrl;
+  const origin = API_BASE_URL.replace(/\/api\/?$/i, '');
+  return `${origin}${posterUrl.startsWith('/') ? '' : '/'}${posterUrl}`;
+}
+
+function formatEventType(value?: string): string {
+  const normalized = (value || '').trim().toLowerCase();
+  if (normalized === 'non-technical') return 'Non-Technical';
+  if (!normalized) return 'Technical';
+  return normalized.charAt(0).toUpperCase() + normalized.slice(1);
+}
+
+function formatFileSize(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+}
 
 async function eventsApi<T>(path: string, method = 'GET', body?: object): Promise<T> {
   const response = await fetch(API_BASE_URL + '/events' + path, {
@@ -60,7 +93,7 @@ async function eventsApi<T>(path: string, method = 'GET', body?: object): Promis
       Authorization: 'Bearer ' + localStorage.getItem('tce_token'),
       'Content-Type': 'application/json'
     },
-    body: JSON.stringify(body)
+    body: body !== undefined ? JSON.stringify(body) : undefined
   });
   const data = await response.json();
   if (!response.ok) throw new Error(data.error || 'Request failed');
@@ -83,8 +116,11 @@ function exportRoster(participants: Participant[]) {
 export default function OrganizerDashboard() {
   const userEmail = localStorage.getItem('tce_user_email');
   const location = useLocation();
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
+  const [organizerClub, setOrganizerClub] = useState<string>('');
+  const [clubError, setClubError] = useState<string>('');
   const [today, setToday] = useState(todayIST);
   const [tab, setTab] = useState<typeof tabs[number]>('Upcoming');
   const [highlight, setHighlight] = useState<string>(location.state?.createdId || '');
@@ -94,6 +130,7 @@ export default function OrganizerDashboard() {
   const [entries, setEntries] = useState<Entry[]>([]);
   const [people, setPeople] = useState<Participant[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
+
   // Form states
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -101,22 +138,46 @@ export default function OrganizerDashboard() {
   const [time, setTime] = useState("");
   const [venue, setVenue] = useState("");
   const [department, setDepartment] = useState("");
-  const [type, setType] = useState("technical");
-  const [club, setClub] = useState("");
+  const [type, setType] = useState("");
   const [maxParticipants, setMaxParticipants] = useState("100");
-
+  const [poster, setPoster] = useState<PosterUpload | null>(null);
+  const [posterPreview, setPosterPreview] = useState<string>("");
+  const [posterError, setPosterError] = useState<string>("");
+  const [posterStatus, setPosterStatus] = useState<string>("");
 
   useEffect(() => {
     let active = true;
     const clock = window.setInterval(() => setToday(todayIST()), 30000);
-    eventsApi<EventItem[]>('/mine').then(items => {
+
+    Promise.allSettled([
+      eventsApi<EventItem[]>('/mine'),
+      eventsApi<{ club: string; email: string }>('/my-club')
+    ]).then(([eventsResult, clubResult]) => {
       if (!active) return;
-      setEvents(items);
-      const created = items.find(item => item._id === location.state?.createdId);
-      if (created) setTab(created.eventDateKey < todayIST() ? 'Past' : 'Upcoming');
-    }).catch(error => toast.error(error.message)).finally(() => {
+
+      if (eventsResult.status === 'fulfilled') {
+        const items = eventsResult.value;
+        setEvents(items);
+        const created = items.find(item => item._id === location.state?.createdId);
+        if (created) setTab(created.eventDateKey < todayIST() ? 'Past' : 'Upcoming');
+      } else {
+        toast.error(eventsResult.reason?.message || 'Could not load events');
+      }
+
+      if (clubResult.status === 'fulfilled') {
+        setOrganizerClub(clubResult.value.club);
+        setClubError('');
+      } else {
+        setOrganizerClub('');
+        setClubError(
+          clubResult.reason?.message ||
+          'Your account email is not authorized to organize events for an approved club.'
+        );
+      }
+    }).finally(() => {
       if (active) setLoading(false);
     });
+
     return () => { active = false; window.clearInterval(clock); };
   }, [location.state]);
 
@@ -139,36 +200,170 @@ export default function OrganizerDashboard() {
     return () => { active = false; };
   }, [selected]);
 
+  function resetPosterInput() {
+    setPoster(null);
+    setPosterError('');
+    setPosterStatus('');
+    if (fileInputRef.current) fileInputRef.current.value = '';
+  }
+
   function openForm(item: EventItem | null) {
+    if (!organizerClub) {
+      toast.error(clubError || 'Your account is not authorized to organize club events.');
+      return;
+    }
     setEditing(item);
     setTitle(item?.title || '');
     setDescription(item?.description || '');
     setDate(item?.eventDateKey || '');
     setVenue(item?.venue || '');
     setTime(item?.time === 'TBA' ? '' : item?.time || '');
-    setClub(item?.club || '');
-    setType(item?.type || 'technical');
+    const normalizedType = (item?.type || '').toLowerCase();
+    setType(normalizedType === 'technical' || normalizedType === 'non-technical' ? normalizedType : '');
     setDepartment(item?.department || '');
     setMaxParticipants(String(item?.maxParticipants || 100));
+    resetPosterInput();
+    setPosterPreview(item?.posterUrl ? resolvePosterUrl(item.posterUrl) : '');
     setShowForm(true);
+  }
+
+  function handlePosterChange(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
+    setPosterError('');
+    setPosterStatus('');
+
+    if (!file) {
+      setPoster(null);
+      setPosterPreview(editing?.posterUrl ? resolvePosterUrl(editing.posterUrl) : '');
+      return;
+    }
+
+    const mimeType = file.type.toLowerCase();
+    const validType = ALLOWED_POSTER_TYPES.has(mimeType) || (!mimeType && ALLOWED_POSTER_EXTENSIONS.test(file.name));
+    if (!validType || !ALLOWED_POSTER_EXTENSIONS.test(file.name)) {
+      const message = 'Invalid file format. Please upload a JPG, JPEG, or PNG image.';
+      setPoster(null);
+      setPosterPreview(editing?.posterUrl ? resolvePosterUrl(editing.posterUrl) : '');
+      setPosterError(message);
+      toast.error(message);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size === 0) {
+      const message = 'Selected poster file is empty.';
+      setPoster(null);
+      setPosterPreview(editing?.posterUrl ? resolvePosterUrl(editing.posterUrl) : '');
+      setPosterError(message);
+      toast.error(message);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    if (file.size > MAX_POSTER_BYTES) {
+      const message = 'Poster file exceeds the 5 MB size limit.';
+      setPoster(null);
+      setPosterPreview(editing?.posterUrl ? resolvePosterUrl(editing.posterUrl) : '');
+      setPosterError(message);
+      toast.error(message);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+      return;
+    }
+
+    const normalizedMime = mimeType === 'image/png' ? 'image/png' : 'image/jpeg';
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = typeof reader.result === 'string' ? reader.result : '';
+      if (!result) {
+        const message = 'Could not read the selected image file.';
+        setPoster(null);
+        setPosterError(message);
+        toast.error(message);
+        return;
+      }
+      setPoster({
+        filename: file.name,
+        mimeType: normalizedMime,
+        data: result,
+        size: file.size,
+      });
+      setPosterPreview(result);
+      setPosterStatus(`Ready to upload: ${file.name} (${formatFileSize(file.size)})`);
+    };
+    reader.onerror = () => {
+      const message = 'Failed to load image preview. Please try another file.';
+      setPoster(null);
+      setPosterError(message);
+      toast.error(message);
+    };
+    reader.readAsDataURL(file);
+  }
+
+  function clearSelectedPoster() {
+    resetPosterInput();
+    setPosterPreview(editing?.posterUrl ? resolvePosterUrl(editing.posterUrl) : '');
   }
 
   async function save(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (!organizerClub) {
+      toast.error(clubError || 'Your account is not authorized to organize club events.');
+      return;
+    }
+    if (type !== 'technical' && type !== 'non-technical') {
+      toast.error('Please select an Event Type (Technical or Non-Technical).');
+      return;
+    }
+    if (!editing && !poster) {
+      const message = 'Please upload an event poster (JPG, JPEG, or PNG).';
+      setPosterError(message);
+      toast.error(message);
+      return;
+    }
+
     setLoading(true);
     try {
-      const saved = await eventsApi<EventItem>(editing ? '/' + editing._id : '', editing ? 'PUT' : 'POST', {
-        title, date, venue, description, time: time || 'TBA', club, department, type,
-        ...Object.fromEntries(new FormData(event.currentTarget)),
-        maxParticipants: Number(maxParticipants) || 100
-      });
+      const formEntries = Object.fromEntries(
+        Array.from(new FormData(event.currentTarget).entries()).filter(
+          ([key, value]) => key !== 'poster' && typeof value === 'string'
+        )
+      );
+
+      const payload: Record<string, unknown> = {
+        ...formEntries,
+        title,
+        date,
+        venue,
+        description,
+        time: time || 'TBA',
+        department,
+        type,
+        maxParticipants: Number(maxParticipants) || 100,
+      };
+      if (poster) {
+        payload.poster = {
+          filename: poster.filename,
+          mimeType: poster.mimeType,
+          data: poster.data,
+        };
+      }
+
+      const saved = await eventsApi<EventItem>(editing ? '/' + editing._id : '', editing ? 'PUT' : 'POST', payload);
       setEvents(items => editing ? items.map(item => item._id === saved._id ? { ...item, ...saved } : item) : [saved, ...items]);
       setHighlight(saved._id);
       setTab(saved.eventDateKey < todayIST() ? 'Past' : 'Upcoming');
       setShowForm(false);
-      toast.success(editing ? 'Event updated' : 'Event created');
+      resetPosterInput();
+      setPosterPreview('');
+      toast.success(
+        editing
+          ? (poster ? 'Event and poster updated successfully' : 'Event updated successfully')
+          : 'Event created and poster uploaded successfully'
+      );
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : 'Could not save event');
+      const message = error instanceof Error ? error.message : 'Could not save event';
+      if (/poster|image|jpg|png|size/i.test(message)) setPosterError(message);
+      toast.error(message);
     } finally {
       setLoading(false);
     }
@@ -195,7 +390,6 @@ export default function OrganizerDashboard() {
   const stats = {
     activeEvents: events.filter(item => group(item) === 'Upcoming').length,
     pastEvents: events.filter(item => group(item) === 'Past').length,
-    totalRegistrations: events.reduce((sum, item) => sum + item.participantCount, 0)
   };
   const visible = events.filter(item => group(item) === tab);
 
@@ -212,6 +406,12 @@ export default function OrganizerDashboard() {
             </h1>
             <p className="text-sm text-muted-foreground mt-1">
               Welcome back, {userEmail}
+              {organizerClub && (
+                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
+                  <Building2 className="h-3 w-3" />
+                  {organizerClub}
+                </span>
+              )}
             </p>
           </div>
         </header>
@@ -225,8 +425,19 @@ export default function OrganizerDashboard() {
             </div>
           )}
 
+          {/* Unauthorized Club Notice */}
+          {!loading && clubError && (
+            <Card className="p-4 border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-3">
+              <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
+              <div className="text-sm">
+                <p className="font-semibold">Club authorization required</p>
+                <p className="text-destructive/90 mt-0.5">{clubError}</p>
+              </div>
+            </Card>
+          )}
+
           {/* Quick Stats */}
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Card className="p-6 hover:shadow-lg transition-shadow">
               <div className="flex items-center gap-4">
                 <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
@@ -235,18 +446,6 @@ export default function OrganizerDashboard() {
                 <div>
                   <p className="text-2xl font-bold">{stats.activeEvents}</p>
                   <p className="text-sm text-muted-foreground">Active Events</p>
-                </div>
-              </div>
-            </Card>
-
-            <Card className="p-6 hover:shadow-lg transition-shadow">
-              <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
-                  <Users className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <p className="text-2xl font-bold">{stats.totalRegistrations}</p>
-                  <p className="text-sm text-muted-foreground">Total Registrations</p>
                 </div>
               </div>
             </Card>
@@ -266,7 +465,9 @@ export default function OrganizerDashboard() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Event history</h2>
-            <Button disabled={loading} onClick={() => openForm(null)}><Plus className="mr-2 h-4 w-4" />Create New Event</Button>
+            <Button disabled={loading || !organizerClub} onClick={() => openForm(null)}>
+              <Plus className="mr-2 h-4 w-4" />Create New Event
+            </Button>
           </div>
           <div className="flex gap-1 border-b" aria-label="Filter event history">
             {tabs.map(label => (
@@ -279,18 +480,39 @@ export default function OrganizerDashboard() {
           {!loading && !visible.length && <Card className="p-8 text-center text-muted-foreground">No {tab.toLowerCase()} events</Card>}
           {visible.map(item => (
             <Card key={item._id} data-highlighted={item._id === highlight}
-              className="flex flex-wrap items-center justify-between gap-4 p-5 data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary">
-              <div className="min-w-0">
-                <h3 className="break-words text-lg font-semibold">{item.title}</h3>
-                <p className="text-sm text-muted-foreground">{item.eventDateKey} ? {item.time} ? {item.venue}</p>
-                <p className="mt-2 text-sm">{item.participantCount} / {item.maxParticipants} registered ? {item.teamCount ?? 0} teams</p>
+              className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 p-5 data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary">
+              <div className="flex items-start gap-4 min-w-0 flex-1">
+                {item.posterUrl && (
+                  <img
+                    src={resolvePosterUrl(item.posterUrl)}
+                    alt={`${item.title} poster`}
+                    className="h-20 w-20 sm:h-24 sm:w-24 rounded-lg object-cover border border-border shrink-0 bg-muted"
+                  />
+                )}
+                <div className="min-w-0 flex-1">
+                  <div className="flex flex-wrap items-center gap-2 mb-1">
+                    <Badge variant="outline" className="text-xs font-semibold">
+                      {formatEventType(item.type)}
+                    </Badge>
+                    {item.club && (
+                      <Badge variant="secondary" className="text-xs font-medium">
+                        {item.club}
+                      </Badge>
+                    )}
+                  </div>
+                  <h3 className="break-words text-lg font-semibold">{item.title}</h3>
+                  <p className="text-sm text-muted-foreground">{item.eventDateKey} &middot; {item.time} &middot; {item.venue}</p>
+                  <p className="mt-2 text-sm">{item.participantCount} / {item.maxParticipants} registered &middot; {item.teamCount ?? 0} teams</p>
+                </div>
               </div>
               <div className="flex flex-wrap gap-2">
                 <Button variant="outline" onClick={() => { setDetailsLoading(true); setSelected(item); }}>
                   <History className="mr-2 h-4 w-4" />Timeline &amp; participants
                 </Button>
                 {item.status !== 'cancelled' && <>
-                  <Button variant="outline" disabled={loading} onClick={() => openForm(item)}><Edit className="mr-2 h-4 w-4" />Edit</Button>
+                  <Button variant="outline" disabled={loading || !organizerClub} onClick={() => openForm(item)}>
+                    <Edit className="mr-2 h-4 w-4" />Edit
+                  </Button>
                   <Button variant="outline" className="text-destructive" disabled={loading} onClick={() => cancel(item)}>
                     <Ban className="mr-2 h-4 w-4" />Cancel event
                   </Button>
@@ -301,12 +523,26 @@ export default function OrganizerDashboard() {
         </div>
       </div>
       <Dialog open={showForm} onOpenChange={open => { if (!loading) setShowForm(open); }}>
-        <DialogContent className="max-h-[90vh] overflow-y-auto">
+        <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
             <DialogTitle>{editing ? 'Edit event' : 'Create New Event'}</DialogTitle>
             <DialogDescription>Dates and times are in India Standard Time.</DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="eventClub">Authorized Club</Label>
+              <Input
+                id="eventClub"
+                value={organizerClub}
+                readOnly
+                disabled
+                className="bg-muted font-medium text-foreground cursor-not-allowed"
+              />
+              <p className="text-xs text-muted-foreground">
+                Automatically assigned from your organizer email ({userEmail}).
+              </p>
+            </div>
+
             <div className="space-y-2">
               <Label htmlFor="eventTitle">Event Title</Label>
               <Input
@@ -318,26 +554,28 @@ export default function OrganizerDashboard() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="eventDate">Event Date</Label>
-              <Input
-                id="eventDate"
-                type="date"
-                value={date}
-                onChange={(e) => setDate(e.target.value)}
-                required
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="eventDate">Event Date</Label>
+                <Input
+                  id="eventDate"
+                  type="date"
+                  value={date}
+                  onChange={(e) => setDate(e.target.value)}
+                  required
+                />
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="eventTime">Event Time</Label>
-              <Input
-                id="eventTime"
-                type="time"
-                placeholder="e.g., 10:00 AM"
-                value={time}
-                onChange={(e) => setTime(e.target.value)}
-              />
+              <div className="space-y-2">
+                <Label htmlFor="eventTime">Event Time</Label>
+                <Input
+                  id="eventTime"
+                  type="time"
+                  placeholder="e.g., 10:00 AM"
+                  value={time}
+                  onChange={(e) => setTime(e.target.value)}
+                />
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -351,38 +589,32 @@ export default function OrganizerDashboard() {
               />
             </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="eventDepartment">Department</Label>
-              <Input
-                id="eventDepartment"
-                placeholder="e.g., Computer Science, Cultural Committee"
-                value={department}
-                onChange={(e) => setDepartment(e.target.value)}
-              />
-            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <div className="space-y-2">
+                <Label htmlFor="eventDepartment">Department</Label>
+                <Input
+                  id="eventDepartment"
+                  placeholder="e.g., Computer Science"
+                  value={department}
+                  onChange={(e) => setDepartment(e.target.value)}
+                />
+              </div>
 
-            <div className="space-y-2">
-              <Label htmlFor="eventType">Event Type</Label>
-              <select
-                id="eventType"
-                value={type}
-                onChange={(e) => setType(e.target.value)}
-                className="w-full h-10 border border-border rounded-md px-3 bg-background"
-              >
-                <option value="technical">Technical</option>
-                <option value="cultural">Cultural</option>
-                <option value="sports">Sports</option>
-              </select>
-            </div>
-
-            <div className="space-y-2">
-              <Label htmlFor="eventClub">Club/Organization</Label>
-              <Input
-                id="eventClub"
-                placeholder="e.g., Coding Club, Dance Club"
-                value={club}
-                onChange={(e) => setClub(e.target.value)}
-              />
+              <div className="space-y-2">
+                <Label htmlFor="eventType">Event Type *</Label>
+                <select
+                  id="eventType"
+                  name="type"
+                  value={type}
+                  onChange={(e) => setType(e.target.value)}
+                  required
+                  className="w-full h-10 border border-border rounded-md px-3 bg-background text-sm focus:outline-none focus:ring-2 focus:ring-ring focus:ring-offset-2"
+                >
+                  <option value="" disabled>Select event type</option>
+                  <option value="technical">Technical</option>
+                  <option value="non-technical">Non-Technical</option>
+                </select>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -398,6 +630,63 @@ export default function OrganizerDashboard() {
             </div>
 
             <div className="space-y-2">
+              <Label htmlFor="eventPoster">
+                Event Poster {editing ? '(Optional — upload to replace)' : '*'}
+              </Label>
+              <div className="rounded-lg border border-dashed border-border p-4 space-y-3 bg-muted/20">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3">
+                  <Input
+                    ref={fileInputRef}
+                    id="eventPoster"
+                    name="poster"
+                    type="file"
+                    accept=".jpg,.jpeg,.png,image/jpeg,image/png"
+                    onChange={handlePosterChange}
+                    required={!editing}
+                    className="cursor-pointer bg-background"
+                  />
+                  {poster && (
+                    <Button
+                      type="button"
+                      variant="outline"
+                      size="sm"
+                      onClick={clearSelectedPoster}
+                      className="shrink-0"
+                    >
+                      <X className="h-4 w-4 mr-1" />Remove
+                    </Button>
+                  )}
+                </div>
+                <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                  <Upload className="h-3.5 w-3.5" />
+                  Supported formats: JPG, JPEG, PNG. Max file size: 5 MB.
+                </p>
+                {posterError && (
+                  <p className="text-xs font-medium text-destructive" role="alert">
+                    {posterError}
+                  </p>
+                )}
+                {posterStatus && !posterError && (
+                  <p className="text-xs font-medium text-emerald-700">
+                    {posterStatus}
+                  </p>
+                )}
+                {posterPreview && (
+                  <div className="pt-1">
+                    <p className="text-xs font-medium text-muted-foreground mb-1.5">
+                      {poster ? 'Poster preview' : 'Current poster'}
+                    </p>
+                    <img
+                      src={posterPreview}
+                      alt="Event poster preview"
+                      className="max-h-56 w-full rounded-md border border-border object-contain bg-background"
+                    />
+                  </div>
+                )}
+              </div>
+            </div>
+
+            <div className="space-y-2">
               <Label htmlFor="eventDescription">Description</Label>
               <Textarea
                 id="eventDescription"
@@ -410,7 +699,9 @@ export default function OrganizerDashboard() {
             </div>
 
             <ParticipationFields initial={editing} />
-            <Button type="submit" disabled={loading}>{editing ? 'Save changes' : 'Create Event'}</Button>
+            <Button type="submit" disabled={loading || !organizerClub} className="w-full sm:w-auto">
+              {loading ? 'Saving...' : editing ? 'Save changes' : 'Create Event'}
+            </Button>
           </form>
         </DialogContent>
       </Dialog>
@@ -426,10 +717,10 @@ export default function OrganizerDashboard() {
             <ol className="space-y-4 border-l-2 pl-4">
               {entries.map(entry => (
                 <li key={entry._id} className="break-words text-sm">
-                  <strong className="capitalize">{entry.action}</strong> ? {entry.actor?.name || 'Former user'}
+                  <strong className="capitalize">{entry.action}</strong> &middot; {entry.actor?.name || 'Former user'}
                   <p className="text-xs text-muted-foreground">{new Date(entry.timestamp).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' })} IST</p>
                   {entry.action !== 'created' && Object.entries(entry.changes).map(([key, change]) => (
-                    <p key={key}>{key}: {String(change.old ?? '?')} ? {String(change.new ?? '?')}</p>
+                    <p key={key}>{key}: {String(change.old ?? '—')} &rarr; {String(change.new ?? '—')}</p>
                   ))}
                 </li>
               ))}
