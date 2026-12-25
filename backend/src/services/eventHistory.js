@@ -35,7 +35,7 @@ function record(action) {
       let organizerClub = null;
 
       if (action !== 'cancelled') {
-        organizerClub = resolveOrganizerClub(req.user.email);
+        organizerClub = resolveOrganizerClub(req.user.email, req.user.clubName);
         if (!organizerClub) {
           return res.status(403).json({
             error: 'Your account email is not authorized to organize events for an approved club.'

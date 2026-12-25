@@ -29,7 +29,7 @@ router.get('/', optionalAuth, async (req, res) => {
 router.post('/', authMiddleware, isOrganizer, validateEvent, record('created'));
 
 router.get('/my-club', authMiddleware, isOrganizer, (req, res) => {
-  const club = resolveOrganizerClub(req.user.email);
+  const club = resolveOrganizerClub(req.user.email, req.user.clubName);
   if (!club) {
     return res.status(403).json({
       error: 'Your account email is not authorized to organize events for an approved club.'

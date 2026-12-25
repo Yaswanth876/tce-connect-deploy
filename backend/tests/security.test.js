@@ -180,7 +180,7 @@ test('two admin-created organizers sign in through the shared route and manage o
   await api('delete', 'events/' + other._id, 403, beta.token);
 });
 
-test('organizer clubName propagates to login and analytics; unmapped organizer cannot post events; admin can delete organizers', async () => {
+test('organizer clubName authorizes /my-club and event creation, propagates to login and analytics, and admin can delete organizers', async () => {
   const clubEmail = 'club.lead@tce.edu';
   const created = await api('post', 'admin/organizers', 201, admin, {
     name: 'Club Lead',
@@ -201,11 +201,13 @@ test('organizer clubName propagates to login and analytics; unmapped organizer c
     clubName: 'AI Consortium'
   });
 
-  // Unmapped organizer email is blocked from creating events by the strict 3-club rule.
-  await api('post', 'events', 403, session.token, event);
-  // Authorized club organizer email creates an event with its mapped club.
-  const clubEvent = await api('post', 'events', 201, organizer, event);
-  expect(clubEvent.club).toBe('AI Association');
+  // Admin-assigned clubName authorizes /my-club and auto-assigns event.club (ignoring body spoofing).
+  expect(await api('get', 'events/my-club', 200, session.token)).toEqual({
+    club: 'AI Consortium',
+    email: clubEmail
+  });
+  const clubEvent = await api('post', 'events', 201, session.token, { ...event, club: 'Spoofed Club' });
+  expect(clubEvent.club).toBe('AI Consortium');
 
   // Non-admins cannot delete organizers; invalid IDs return 400; non-organizers return 404.
   await api('delete', 'admin/organizers/' + created._id, 401);

@@ -19,14 +19,16 @@ function getClubEmailMap() {
   return map;
 }
 
-function resolveOrganizerClub(email) {
+function resolveOrganizerClub(email, clubName) {
+  const dbClub = typeof clubName === 'string' ? clubName.trim() : '';
+  if (dbClub) return dbClub;
   const normalized = normalizeEmail(email);
   if (!normalized) return null;
   return getClubEmailMap().get(normalized) || null;
 }
 
-function isAuthorizedClubEmail(email) {
-  return resolveOrganizerClub(email) !== null;
+function isAuthorizedClubEmail(email, clubName) {
+  return resolveOrganizerClub(email, clubName) !== null;
 }
 
 module.exports = {
