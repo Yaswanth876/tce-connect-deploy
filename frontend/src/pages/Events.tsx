@@ -306,6 +306,7 @@ function EventForm({ onCreated }: { onCreated: (id: string) => void }) {
   const [description, setDescription] = useState("");
   const [date, setDate] = useState("");
   const [venue, setVenue] = useState("");
+  const [club, setClub] = useState(() => localStorage.getItem("tce_user_club") || "");
   const [isLoading, setIsLoading] = useState(false);
   const [error, setError] = useState("");
   const token = localStorage.getItem("tce_token");
@@ -321,7 +322,7 @@ function EventForm({ onCreated }: { onCreated: (id: string) => void }) {
           "Content-Type": "application/json",
           Authorization: `Bearer ${token}`
         },
-        body: JSON.stringify({ title, description, date, venue, ...Object.fromEntries(new FormData(e.currentTarget)) })
+        body: JSON.stringify({ title, description, date, venue, club, ...Object.fromEntries(new FormData(e.currentTarget)) })
       });
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || "Event creation failed");
@@ -359,15 +360,26 @@ function EventForm({ onCreated }: { onCreated: (id: string) => void }) {
         </div>
       </div>
 
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-foreground">Venue</label>
-        <Input
-          placeholder="e.g. Mech Seminar Hall / CSE Lab 3"
-          value={venue}
-          onChange={e => setVenue(e.target.value)}
-          required
-          className="rounded-xl"
-        />
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-foreground">Venue</label>
+          <Input
+            placeholder="e.g. Mech Seminar Hall / CSE Lab 3"
+            value={venue}
+            onChange={e => setVenue(e.target.value)}
+            required
+            className="rounded-xl"
+          />
+        </div>
+        <div className="space-y-1.5">
+          <label className="text-xs font-semibold text-foreground">Club / Organization</label>
+          <Input
+            placeholder="e.g. AI Consortium"
+            value={club}
+            onChange={e => setClub(e.target.value)}
+            className="rounded-xl"
+          />
+        </div>
       </div>
 
       <div className="space-y-1.5">

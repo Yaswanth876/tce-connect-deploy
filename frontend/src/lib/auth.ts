@@ -28,6 +28,7 @@ export const clearAuth = (): void => {
   localStorage.removeItem("tce_user_email");
   localStorage.removeItem("tce_user_role");
   localStorage.removeItem("tce_user_id");
+  localStorage.removeItem("tce_user_club");
   window.dispatchEvent(new Event("storage"));
 };
 

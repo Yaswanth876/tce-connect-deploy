@@ -80,6 +80,7 @@ export default function Login() {
       localStorage.setItem("tce_user_email", data.user.email);
       localStorage.setItem("tce_user_role", data.user.role);
       localStorage.setItem("tce_user_id", data.user.id);
+      localStorage.setItem("tce_user_club", data.user.clubName || "");
       window.dispatchEvent(new Event("storage"));
 
       // Show success toast

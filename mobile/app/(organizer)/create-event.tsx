@@ -15,6 +15,7 @@ import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Ionicons } from '@expo/vector-icons';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { StatusBar } from 'expo-status-bar';
+import { useAuth } from '../../context/AuthContext';
 import { eventService } from '../../services/eventService';
 import Input from '../../components/ui/Input';
 import Button from '../../components/ui/Button';
@@ -25,6 +26,7 @@ import type { CreateEventPayload } from '../../types';
 type EventType = 'technical' | 'cultural' | 'sports';
 
 export default function CreateEventScreen() {
+  const { user } = useAuth();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const queryClient = useQueryClient();
@@ -36,7 +38,7 @@ export default function CreateEventScreen() {
   const [venue, setVenue] = useState('');
   const [department, setDepartment] = useState('');
   const [type, setType] = useState<EventType>('technical');
-  const [club, setClub] = useState('');
+  const [club, setClub] = useState(user?.clubName || '');
   const [maxParticipants, setMaxParticipants] = useState('100');
   const [participation, setParticipation] = useState<Participation>({ mode: 'solo', min: '2', max: '4' });
   const [errors, setErrors] = useState<Record<string, string>>({});

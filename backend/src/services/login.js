@@ -18,8 +18,8 @@ function login(...allowedRoles) {
 
       // authMiddleware reloads the current role for every protected request.
       const token = jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: '1d' });
-      const { id, name, role } = user;
-      res.json({ token, user: { id, name, email: user.email, role } });
+      const { id, name, role, clubName } = user;
+      res.json({ token, user: { id, name, email: user.email, role, clubName: clubName || '' } });
     } catch {
       res.status(500).json({ error: 'Could not sign in' });
     }

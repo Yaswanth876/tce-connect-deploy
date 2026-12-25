@@ -6,6 +6,7 @@ const userSchema = new mongoose.Schema({
   password: { select: false, type: String, required: true },
   role: { type: String, enum: ['student', 'organizer', 'admin'], default: 'student' },
   department: { type: String, default: '' },
+  clubName: { type: String, trim: true, default: '' },
   year: { type: String, default: '' },
   registerNumber: { type: String, trim: true, required() { return this.role === 'student'; } },
 }, { timestamps: true });

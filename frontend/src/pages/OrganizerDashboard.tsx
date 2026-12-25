@@ -117,6 +117,9 @@ export default function OrganizerDashboard() {
   const userEmail = localStorage.getItem('tce_user_email');
   const location = useLocation();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const [organizerName, setOrganizerName] = useState('');
+  const [organizerDepartment, setOrganizerDepartment] = useState('');
+  const [clubInfo, setClubInfo] = useState<{ name: string; description?: string; members?: number; portalUrl?: string } | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [organizerClub, setOrganizerClub] = useState<string>('');
@@ -148,11 +151,16 @@ export default function OrganizerDashboard() {
   useEffect(() => {
     let active = true;
     const clock = window.setInterval(() => setToday(todayIST()), 30000);
+    const token = localStorage.getItem('tce_token');
 
     Promise.allSettled([
       eventsApi<EventItem[]>('/mine'),
-      eventsApi<{ club: string; email: string }>('/my-club')
-    ]).then(([eventsResult, clubResult]) => {
+      eventsApi<{ club: string; email: string }>('/my-club'),
+      token
+        ? fetch(API_BASE_URL + '/users/me', { headers: { Authorization: 'Bearer ' + token } }).then(r => (r.ok ? r.json() : null))
+        : Promise.resolve(null),
+      fetch(API_BASE_URL + '/clubs').then(r => (r.ok ? r.json() : []))
+    ]).then(([eventsResult, clubResult, meResult, clubsResult]) => {
       if (!active) return;
 
       if (eventsResult.status === 'fulfilled') {
@@ -164,8 +172,9 @@ export default function OrganizerDashboard() {
         toast.error(eventsResult.reason?.message || 'Could not load events');
       }
 
+      const resolvedClub = clubResult.status === 'fulfilled' ? clubResult.value.club : '';
       if (clubResult.status === 'fulfilled') {
-        setOrganizerClub(clubResult.value.club);
+        setOrganizerClub(resolvedClub);
         setClubError('');
       } else {
         setOrganizerClub('');
@@ -173,6 +182,20 @@ export default function OrganizerDashboard() {
           clubResult.reason?.message ||
           'Your account email is not authorized to organize events for an approved club.'
         );
+      }
+
+      if (meResult.status === 'fulfilled' && meResult.value) {
+        if (meResult.value.name) setOrganizerName(meResult.value.name);
+        if (meResult.value.department) setOrganizerDepartment(meResult.value.department);
+      }
+
+      if (resolvedClub && clubsResult.status === 'fulfilled' && Array.isArray(clubsResult.value)) {
+        const matched = clubsResult.value.find((c: { name?: string }) =>
+          c.name?.trim().toLowerCase() === resolvedClub.trim().toLowerCase()
+        );
+        setClubInfo(matched || null);
+      } else {
+        setClubInfo(null);
       }
     }).finally(() => {
       if (active) setLoading(false);
@@ -220,7 +243,7 @@ export default function OrganizerDashboard() {
     setTime(item?.time === 'TBA' ? '' : item?.time || '');
     const normalizedType = (item?.type || '').toLowerCase();
     setType(normalizedType === 'technical' || normalizedType === 'non-technical' ? normalizedType : '');
-    setDepartment(item?.department || '');
+    setDepartment(item?.department || organizerDepartment || '');
     setMaxParticipants(String(item?.maxParticipants || 100));
     resetPosterInput();
     setPosterPreview(item?.posterUrl ? resolvePosterUrl(item.posterUrl) : '');
@@ -399,20 +422,37 @@ export default function OrganizerDashboard() {
       <div className="flex-1">
         {/* Header */}
         <header className="bg-white border-b border-border p-4 lg:p-6 animate-fade-in shadow-md">
-          <div className="max-w-6xl mx-auto">
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <BarChart3 className="h-6 w-6 text-primary" />
-              Event Organizer Dashboard
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Welcome back, {userEmail}
-              {organizerClub && (
-                <span className="ml-2 inline-flex items-center gap-1 rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-semibold text-primary">
-                  <Building2 className="h-3 w-3" />
-                  {organizerClub}
-                </span>
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                  {organizerClub ? <Building2 className="h-6 w-6 text-primary" /> : <BarChart3 className="h-6 w-6 text-primary" />}
+                  {organizerClub ? `${organizerClub} — Organizer Dashboard` : 'Event Organizer Dashboard'}
+                </h1>
+                {organizerClub && (
+                  <Badge className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15">
+                    {organizerClub}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground mt-1">
+                Welcome back, {organizerName || userEmail}
+                {organizerClub ? ` • Managing events for ${organizerClub}` : ''}
+              </p>
+              {clubInfo?.description && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {clubInfo.description}
+                  {clubInfo.portalUrl && (
+                    <>
+                      {' '}·{' '}
+                      <a href={clubInfo.portalUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                        Club Portal
+                      </a>
+                    </>
+                  )}
+                </p>
               )}
-            </p>
+            </div>
           </div>
         </header>
 

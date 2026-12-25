@@ -88,8 +88,12 @@ export default function OrganizerDashboardScreen() {
       <View style={styles.header}>
         <View style={styles.headerRow}>
           <View>
-            <Text style={styles.headerTitle}>Organizer Dashboard</Text>
-            <Text style={styles.headerSub}>{user?.email}</Text>
+            <Text style={styles.headerTitle}>
+              {user?.clubName ? `${user.clubName} Dashboard` : 'Organizer Dashboard'}
+            </Text>
+            <Text style={styles.headerSub}>
+              {user?.clubName ? `${user.name} · ${user.email}` : user?.email}
+            </Text>
           </View>
           <TouchableOpacity
             style={styles.settingsBtn}
