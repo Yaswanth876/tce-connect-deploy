@@ -4,8 +4,8 @@
 
 Source review of backend/src/index.js, routes, middleware and models. Prefix paths with /api except GET /. Bodies and responses use JSON unless indicated. A dash means no body. Authenticated requests send Authorization: Bearer <JWT>. Every protected route can return 401, every admin or owner route can return 403, and unexpected server failures can return 500. Tables show additional errors. Errors use {error}. Invalid event IDs return 400 on the events router. Admin user deletes can return 500 on malformed IDs.
 
-- Credentials = {email,password}. Session = {token,user:{id,name,email,role}}. Message = {message}.
-- User = {_id,name,email,role,department,year,registerNumber}. Passwords are never serialized.
+- Credentials = {email,password}. Session = {token,user:{id,name,email,role,clubName}}. Message = {message}.
+- User = {_id,name,email,role,department,clubName,year,registerNumber}. Passwords are never serialized.
 - Signup = {name,email,password,department?,year?,registerNumber}. Minimum password length 6. Requires @student.tce.edu and a unique trimmed register number. Role is always student. Email is trimmed and lowercased at signup and login.
 - Club input = {name,description?,members?,portalUrl?}. Members is a nonnegative integer. Club includes _id.
 - Event input = {title,date,description?,time?,venue?,department?,type?,club?,maxParticipants?,participationType?,minTeamSize?,maxTeamSize?}. ISO date, type technical/cultural/sports. Event adds _id, organizer ID on creation, participantCount, seatsTaken, eventDateKey, status, participationType and timestamps. Expanded event includes organizer {_id,name} and omits participants. Student bearer tokens add isRegistered on public reads and registration responses. Invalid supplied tokens return 401.
@@ -34,7 +34,8 @@ Source review of backend/src/index.js, routes, middleware and models. Prefix pat
 | POST /events/:id/register | Student | - | 200 Expanded event | 400 team/ID,403 role,404,409 duplicate/date/full/past/cancelled |
 | DELETE /events/:id/register | Student | - | 200 Expanded event | 400 ID,403 role,404,409 absent/cancelled |
 | POST /admin/login | Public | Credentials | 200 Session | 400,401,403 |
-| POST /admin/organizers | Admin | {name,email,password,department?} | 201 User with organizer role | 400,409 |
+| POST /admin/organizers | Admin | {name,email,password,department?,clubName?} | 201 User with organizer role | 400,409 |
+| DELETE /admin/organizers/:id | Admin | - | 200 Message | 400 invalid ID,404 |
 | GET /admin/analytics | Admin | - | 200 Analytics | - |
 | GET /admin/users | Admin | - | 200 User[] | - |
 | GET /admin/events | Admin | - | 200 Event[] with organizer summary | - |

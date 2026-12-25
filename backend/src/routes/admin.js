@@ -11,13 +11,18 @@ const login = require('../services/login');
 const bcrypt = require('bcryptjs');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
 
-const { validateAdminOrganizerCreation, validateLogin } = require('../middleware/validation');
+const { validateAdminOrganizerCreation, validateOrganizerId, validateLogin } = require('../middleware/validation');
 
 router.post('/organizers', authMiddleware, adminMiddleware, validateAdminOrganizerCreation, async (req, res) => {
   try {
-    const { name, email, password, department } = req.body;
+    const { name, email, password, department, clubName } = req.body;
     const organizer = await User.create({
-      name, email, department, role: 'organizer', password: await bcrypt.hash(password, 10)
+      name,
+      email,
+      department,
+      clubName: clubName || '',
+      role: 'organizer',
+      password: await bcrypt.hash(password, 10)
     });
     res.status(201).json(organizer);
   } catch (err) {
@@ -25,6 +30,19 @@ router.post('/organizers', authMiddleware, adminMiddleware, validateAdminOrganiz
       return res.status(409).json({ error: 'Email or register number already in use' });
     }
     res.status(400).json({ error: 'Invalid organizer details' });
+  }
+});
+
+router.delete('/organizers/:id', authMiddleware, adminMiddleware, validateOrganizerId, async (req, res) => {
+  try {
+    const removed = await User.findOneAndDelete({ _id: req.params.id, role: 'organizer' });
+    if (!removed) {
+      return res.status(404).json({ error: 'Organizer not found' });
+    }
+    res.json({ message: 'Organizer deleted successfully' });
+  } catch (error) {
+    console.error('Delete organizer error:', error);
+    res.status(500).json({ error: 'Server error' });
   }
 });
 
@@ -64,7 +82,7 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
 
     // Get organizers with their clubs
     const organizers = await User.find({ role: 'organizer' })
-      .select('name email department')
+      .select('name email department clubName')
       .sort({ name: 1 });
 
     res.json({

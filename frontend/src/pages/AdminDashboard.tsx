@@ -11,7 +11,8 @@ import {
   LogOut,
   CalendarClock,
   CalendarCheck,
-  CalendarDays
+  CalendarDays,
+  Trash2
 } from 'lucide-react';
 import { toast } from 'sonner';
 import API_BASE_URL from '@/config/api';
@@ -42,6 +43,12 @@ interface Organizer {
   name: string;
   email: string;
   department: string;
+  clubName?: string;
+}
+
+interface ClubOption {
+  _id: string;
+  name: string;
 }
 
 interface AnalyticsData {
@@ -59,6 +66,8 @@ export default function AdminDashboard() {
   const [adminUser, setAdminUser] = useState<any>(null);
 
   const [creating, setCreating] = useState(false);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [clubs, setClubs] = useState<ClubOption[]>([]);
 
   async function createOrganizer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -88,6 +97,37 @@ export default function AdminDashboard() {
     }
   }
 
+  async function deleteOrganizer(organizer: Organizer) {
+    if (!window.confirm(`Delete organizer "${organizer.name}" (${organizer.email})? They will no longer be able to sign in.`)) {
+      return;
+    }
+    const token = localStorage.getItem('admin_token');
+    if (!token) return navigate('/admin/login');
+    setDeletingId(organizer._id);
+    try {
+      const response = await fetch(`${API_BASE_URL}/admin/organizers/${organizer._id}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${token}` }
+      });
+      const result = await response.json();
+      if (response.status === 401 || response.status === 403) {
+        handleLogout();
+        return;
+      }
+      if (!response.ok) throw new Error(result.error || 'Could not delete organizer');
+      setData(current => current && {
+        ...current,
+        organizers: current.organizers.filter(item => item._id !== organizer._id),
+        stats: { ...current.stats, totalUsers: Math.max(0, current.stats.totalUsers - 1) }
+      });
+      toast.success('Organizer deleted');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not delete organizer');
+    } finally {
+      setDeletingId(null);
+    }
+  }
+
   useEffect(() => {
     const token = localStorage.getItem('admin_token');
     const user = localStorage.getItem('admin_user');
@@ -100,6 +140,14 @@ export default function AdminDashboard() {
 
     setAdminUser(JSON.parse(user));
     fetchAnalytics(token);
+    fetch(`${API_BASE_URL}/admin/clubs`, {
+      headers: { Authorization: `Bearer ${token}` }
+    })
+      .then(res => (res.ok ? res.json() : []))
+      .then((clubList: ClubOption[]) => {
+        if (Array.isArray(clubList)) setClubs(clubList);
+      })
+      .catch(() => {});
   }, [navigate]);
 
   const fetchAnalytics = async (token: string) => {
@@ -347,16 +395,35 @@ export default function AdminDashboard() {
           </CardHeader>
           <CardContent>
             <form onSubmit={createOrganizer} className="mb-5 grid gap-3 border-b pb-5 sm:grid-cols-2">
-              {['name', 'email', 'department', 'password'].map(field => (
-                <label key={field} className="grid gap-1 text-sm font-medium">
-                  {field === 'department' ? 'Department (optional)' : field[0].toUpperCase() + field.slice(1)}
-                  <input className="rounded-md border bg-background px-3 py-2" name={field}
-                    type={field === 'email' || field === 'password' ? field : 'text'}
-                    autoComplete={field === 'password' ? 'new-password' : 'off'}
-                    minLength={field === 'password' ? 6 : undefined} required={field !== 'department'} />
+              {[
+                { name: 'name', label: 'Name', type: 'text', required: true },
+                { name: 'email', label: 'Email', type: 'email', required: true },
+                { name: 'clubName', label: 'Club Name', type: 'text', required: true, placeholder: 'e.g., AI Consortium', list: 'tce-clubs-list' },
+                { name: 'department', label: 'Department (optional)', type: 'text', required: false },
+                { name: 'password', label: 'Password', type: 'password', required: true }
+              ].map(field => (
+                <label key={field.name} className="grid gap-1 text-sm font-medium">
+                  {field.label}
+                  <input
+                    className="rounded-md border bg-background px-3 py-2"
+                    name={field.name}
+                    type={field.type}
+                    list={field.list}
+                    placeholder={field.placeholder}
+                    autoComplete={field.name === 'password' ? 'new-password' : 'off'}
+                    minLength={field.name === 'password' ? 6 : undefined}
+                    required={field.required}
+                  />
                 </label>
               ))}
-              <Button type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create organizer'}</Button>
+              <datalist id="tce-clubs-list">
+                {clubs.map(club => (
+                  <option key={club._id} value={club.name} />
+                ))}
+              </datalist>
+              <div className="sm:col-span-2">
+                <Button type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create organizer'}</Button>
+              </div>
             </form>
             <div className="space-y-3">
               {data.organizers.length === 0 ? (
@@ -365,7 +432,7 @@ export default function AdminDashboard() {
                 data.organizers.map((organizer) => (
                   <div
                     key={organizer._id}
-                    className="flex items-center justify-between border-2 border-transparent pb-3 last:border-b-0 hover:bg-primary/5 hover:border-primary/20 transition-all rounded-lg px-3 py-2"
+                    className="flex flex-wrap items-center justify-between gap-3 border-2 border-transparent pb-3 last:border-b-0 hover:bg-primary/5 hover:border-primary/20 transition-all rounded-lg px-3 py-2"
                   >
                     <div className="flex items-center gap-3">
                       <div className="h-10 w-10 rounded-full bg-primary/10 flex items-center justify-center">
@@ -376,13 +443,35 @@ export default function AdminDashboard() {
                         <p className="text-xs text-muted-foreground">{organizer.email}</p>
                       </div>
                     </div>
-                    <div className="text-right">
-                      <Badge variant="default" className="bg-primary hover:bg-primary/90">
-                        {organizer.department}
-                      </Badge>
-                      <p className="text-xs text-muted-foreground mt-1">
-                        Staff Coordinator
-                      </p>
+                    <div className="flex items-center gap-3">
+                      <div className="text-right">
+                        {organizer.clubName ? (
+                          <Badge variant="default" className="bg-primary hover:bg-primary/90">
+                            {organizer.clubName}
+                          </Badge>
+                        ) : organizer.department ? (
+                          <Badge variant="secondary">
+                            {organizer.department}
+                          </Badge>
+                        ) : (
+                          <Badge variant="outline">No club assigned</Badge>
+                        )}
+                        <p className="text-xs text-muted-foreground mt-1">
+                          {organizer.clubName && organizer.department ? organizer.department : 'Staff Coordinator'}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        size="sm"
+                        className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
+                        disabled={deletingId === organizer._id}
+                        onClick={() => deleteOrganizer(organizer)}
+                        aria-label={`Delete ${organizer.name}`}
+                      >
+                        <Trash2 className="h-4 w-4 mr-1" />
+                        {deletingId === organizer._id ? 'Deleting...' : 'Delete'}
+                      </Button>
                     </div>
                   </div>
                 ))

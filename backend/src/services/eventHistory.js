@@ -1,6 +1,7 @@
 const mongoose = require('mongoose');
 const Event = require('../models/Event');
 const History = require('../models/EventHistory');
+const User = require('../models/User');
 
 const Invite = require('../models/Invite');
 const Team = require('../models/Team');
@@ -48,6 +49,10 @@ function record(action) {
         } else {
           for (const key of fields) {
             if (Object.hasOwn(req.body, key)) event[key] = req.body[key];
+          }
+          if (creating && (!event.club || !event.club.trim())) {
+            const creator = await User.findById(req.user.userId).select('clubName').session(session);
+            if (creator?.clubName) event.club = creator.clubName;
           }
         }
         if (event.seatsTaken > event.maxParticipants) fail(409, 'Capacity is below current registrations');

@@ -16,7 +16,16 @@ const accountFields = [
   body('password').isString().bail().isLength({ min: 6 }).withMessage('Password must be at least 6 characters'),
 ];
 
-const validateAdminOrganizerCreation = [...accountFields, handleValidationErrors];
+const validateAdminOrganizerCreation = [
+  ...accountFields,
+  body('department').optional().isString().bail().trim(),
+  body('clubName').optional().isString().bail().trim(),
+  handleValidationErrors
+];
+const validateOrganizerId = [
+  param('id').isMongoId().withMessage('Invalid organizer ID'),
+  handleValidationErrors
+];
 const validateStudentSignup = [
   ...accountFields,
   body('email').matches(/@student[.]tce[.]edu$/).withMessage('Use a student.tce.edu email'),
@@ -70,6 +79,7 @@ const validateClub = [
 
 module.exports = {
   validateAdminOrganizerCreation,
+  validateOrganizerId,
   validateStudentSignup,
   validateLogin,
   validateUserUpdate,

@@ -169,3 +169,46 @@ test('two admin-created organizers sign in through the shared route and manage o
   await api('get', 'events/' + other._id + '/history', 403, beta.token);
   await api('delete', 'events/' + other._id, 403, beta.token);
 });
+
+test('organizer clubName propagates to login, analytics and created events; admin can delete organizers', async () => {
+  const clubEmail = 'club.lead@tce.edu';
+  const created = await api('post', 'admin/organizers', 201, admin, {
+    name: 'Club Lead',
+    email: clubEmail,
+    password,
+    department: 'CSE',
+    clubName: 'AI Consortium'
+  });
+  expect(created.clubName).toBe('AI Consortium');
+
+  const session = await api('post', 'users/login', 200, null, { email: clubEmail, password });
+  expect(session.user.clubName).toBe('AI Consortium');
+  expect((await api('get', 'users/me', 200, session.token)).clubName).toBe('AI Consortium');
+
+  const analytics = await api('get', 'admin/analytics', 200, admin);
+  expect(analytics.organizers.find(o => o._id === created._id)).toMatchObject({
+    name: 'Club Lead',
+    clubName: 'AI Consortium'
+  });
+
+  const clubEvent = await api('post', 'events', 201, session.token, event);
+  expect(clubEvent.club).toBe('AI Consortium');
+
+  // Non-admins cannot delete organizers; invalid IDs return 400; non-organizers return 404.
+  await api('delete', 'admin/organizers/' + created._id, 401);
+  await api('delete', 'admin/organizers/' + created._id, 403, learner);
+  await api('delete', 'admin/organizers/' + created._id, 403, organizer);
+  await api('delete', 'admin/organizers/not-an-id', 400, admin);
+  const studentRecord = await User.byEmail(student.email);
+  await api('delete', 'admin/organizers/' + studentRecord.id, 404, admin);
+
+  await api('delete', 'admin/organizers/' + created._id, 200, admin);
+  await api('delete', 'admin/organizers/' + created._id, 404, admin);
+
+  const afterAnalytics = await api('get', 'admin/analytics', 200, admin);
+  expect(afterAnalytics.organizers.some(o => o._id === created._id)).toBe(false);
+
+  // Deleted organizer tokens are immediately invalid, while their event remains readable.
+  await api('get', 'events/mine', 401, session.token);
+  expect((await api('get', 'events/' + clubEvent._id, 200)).title).toBe(event.title);
+});

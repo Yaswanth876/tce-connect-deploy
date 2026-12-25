@@ -3,11 +3,12 @@ import { useState, useEffect } from "react";
 import { useLocation } from "react-router-dom";
 import { Navbar } from "@/components/Navbar";
 import { Button } from "@/components/ui/button";
+import { Badge } from "@/components/ui/badge";
 import { Card } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, Users, Plus, Edit, Ban, BarChart3, History } from "lucide-react";
+import { Calendar, Users, Plus, Edit, Ban, BarChart3, History, Building2 } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -83,6 +84,10 @@ function exportRoster(participants: Participant[]) {
 export default function OrganizerDashboard() {
   const userEmail = localStorage.getItem('tce_user_email');
   const location = useLocation();
+  const [clubName, setClubName] = useState(() => localStorage.getItem('tce_user_club') || '');
+  const [organizerName, setOrganizerName] = useState('');
+  const [organizerDepartment, setOrganizerDepartment] = useState('');
+  const [clubInfo, setClubInfo] = useState<{ name: string; description?: string; members?: number; portalUrl?: string } | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [today, setToday] = useState(todayIST);
@@ -109,6 +114,28 @@ export default function OrganizerDashboard() {
   useEffect(() => {
     let active = true;
     const clock = window.setInterval(() => setToday(todayIST()), 30000);
+    const token = localStorage.getItem('tce_token');
+    if (token) {
+      Promise.all([
+        fetch(API_BASE_URL + '/users/me', { headers: { Authorization: 'Bearer ' + token } }).then(r => (r.ok ? r.json() : null)),
+        fetch(API_BASE_URL + '/clubs').then(r => (r.ok ? r.json() : []))
+      ])
+        .then(([me, clubList]) => {
+          if (!active || !me) return;
+          const resolvedClub = me.clubName || '';
+          setClubName(resolvedClub);
+          localStorage.setItem('tce_user_club', resolvedClub);
+          if (me.name) setOrganizerName(me.name);
+          if (me.department) setOrganizerDepartment(me.department);
+          if (resolvedClub && Array.isArray(clubList)) {
+            const matched = clubList.find((c: { name?: string }) =>
+              c.name?.trim().toLowerCase() === resolvedClub.trim().toLowerCase()
+            );
+            setClubInfo(matched || null);
+          }
+        })
+        .catch(() => {});
+    }
     eventsApi<EventItem[]>('/mine').then(items => {
       if (!active) return;
       setEvents(items);
@@ -146,9 +173,9 @@ export default function OrganizerDashboard() {
     setDate(item?.eventDateKey || '');
     setVenue(item?.venue || '');
     setTime(item?.time === 'TBA' ? '' : item?.time || '');
-    setClub(item?.club || '');
+    setClub(item?.club || clubName || '');
     setType(item?.type || 'technical');
-    setDepartment(item?.department || '');
+    setDepartment(item?.department || organizerDepartment || '');
     setMaxParticipants(String(item?.maxParticipants || 100));
     setShowForm(true);
   }
@@ -205,14 +232,37 @@ export default function OrganizerDashboard() {
       <div className="flex-1">
         {/* Header */}
         <header className="bg-white border-b border-border p-4 lg:p-6 animate-fade-in shadow-md">
-          <div className="max-w-6xl mx-auto">
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <BarChart3 className="h-6 w-6 text-primary" />
-              Event Organizer Dashboard
-            </h1>
-            <p className="text-sm text-muted-foreground mt-1">
-              Welcome back, {userEmail}
-            </p>
+          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
+            <div>
+              <div className="flex flex-wrap items-center gap-2.5">
+                <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
+                  {clubName ? <Building2 className="h-6 w-6 text-primary" /> : <BarChart3 className="h-6 w-6 text-primary" />}
+                  {clubName ? `${clubName} — Organizer Dashboard` : 'Event Organizer Dashboard'}
+                </h1>
+                {clubName && (
+                  <Badge className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15">
+                    {clubName}
+                  </Badge>
+                )}
+              </div>
+              <p className="text-sm text-muted-foreground mt-1">
+                Welcome back, {organizerName || userEmail}
+                {clubName ? ` • Managing events for ${clubName}` : ''}
+              </p>
+              {clubInfo?.description && (
+                <p className="text-xs text-muted-foreground mt-1">
+                  {clubInfo.description}
+                  {clubInfo.portalUrl && (
+                    <>
+                      {' '}·{' '}
+                      <a href={clubInfo.portalUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
+                        Club Portal
+                      </a>
+                    </>
+                  )}
+                </p>
+              )}
+            </div>
           </div>
         </header>
 
@@ -281,7 +331,14 @@ export default function OrganizerDashboard() {
             <Card key={item._id} data-highlighted={item._id === highlight}
               className="flex flex-wrap items-center justify-between gap-4 p-5 data-[highlighted=true]:bg-primary/5 data-[highlighted=true]:ring-2 data-[highlighted=true]:ring-primary">
               <div className="min-w-0">
-                <h3 className="break-words text-lg font-semibold">{item.title}</h3>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h3 className="break-words text-lg font-semibold">{item.title}</h3>
+                  {item.club && (
+                    <Badge variant="secondary" className="text-xs">
+                      {item.club}
+                    </Badge>
+                  )}
+                </div>
                 <p className="text-sm text-muted-foreground">{item.eventDateKey} ? {item.time} ? {item.venue}</p>
                 <p className="mt-2 text-sm">{item.participantCount} / {item.maxParticipants} registered ? {item.teamCount ?? 0} teams</p>
               </div>

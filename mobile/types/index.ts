@@ -8,6 +8,7 @@ export interface User {
   email: string;
   role: 'student' | 'organizer' | 'admin';
   department?: string;
+  clubName?: string;
   year?: string;
   registerNumber?: string;
   createdAt?: string;
@@ -19,6 +20,7 @@ export interface AuthUser {
   name: string;
   email: string;
   role: 'student' | 'organizer' | 'admin';
+  clubName?: string;
 }
 
 export interface AuthResponse {
