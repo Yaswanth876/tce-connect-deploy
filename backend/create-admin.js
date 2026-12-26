@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const User = require('./src/models/User');
+const { assertSafeMongoUri, UnsafeMongoUriError } = require('./src/config/database');
 
 const createAdminUser = async () => {
   try {
@@ -10,7 +11,8 @@ const createAdminUser = async () => {
       console.error('Set ADMIN_PASSWORD (minimum 6 characters).');
       process.exit(1);
     }
-    await mongoose.connect(process.env.MONGODB_URI);
+    const mongoUri = assertSafeMongoUri(process.env.MONGODB_URI);
+    await mongoose.connect(mongoUri);
     console.log('Connected to MongoDB');
 
     // Check if admin already exists
@@ -43,7 +45,7 @@ const createAdminUser = async () => {
 
     process.exit(0);
   } catch (error) {
-    console.error('Seed failed');
+    console.error(error instanceof UnsafeMongoUriError ? error.message : 'Seed failed');
     process.exit(1);
   }
 };

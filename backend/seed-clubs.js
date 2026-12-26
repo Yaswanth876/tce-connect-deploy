@@ -1,6 +1,7 @@
 require('dotenv').config();
 const mongoose = require('mongoose');
 const Club = require('./src/models/Club');
+const { assertSafeMongoUri, UnsafeMongoUriError } = require('./src/config/database');
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -83,8 +84,9 @@ const clubsData = [
 async function seedClubs() {
   try {
     // Connect to MongoDB
-    await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connected to MongoDB Atlas');
+    const mongoUri = assertSafeMongoUri(MONGODB_URI);
+    await mongoose.connect(mongoUri);
+    console.log('✅ Connected to MongoDB');
 
     // Optional: Clear existing clubs
     const shouldClear = process.argv.includes('--clear');
@@ -110,7 +112,7 @@ async function seedClubs() {
     
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error seeding clubs:', error);
+    console.error(error instanceof UnsafeMongoUriError ? error.message : '❌ Error seeding clubs');
     process.exit(1);
   }
 }

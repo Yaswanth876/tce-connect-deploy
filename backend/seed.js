@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const Event = require('./src/models/Event');
 const User = require('./src/models/User');
+const { assertSafeMongoUri, UnsafeMongoUriError } = require('./src/config/database');
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -222,8 +223,9 @@ const sampleEvents = [
 async function seedDatabase() {
   try {
     // Connect to MongoDB
-    await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connected to MongoDB Atlas');
+    const mongoUri = assertSafeMongoUri(MONGODB_URI);
+    await mongoose.connect(mongoUri);
+    console.log('✅ Connected to MongoDB');
 
     // Optional: Clear existing events (uncomment to start fresh)
     const shouldClearEvents = process.argv.includes('--clear');
@@ -286,7 +288,7 @@ async function seedDatabase() {
     console.log('\n💡 Tip: Run with --clear flag to remove existing events before seeding');
     process.exit(0);
   } catch (error) {
-    console.error('❌ Error seeding database:', error);
+    console.error(error instanceof UnsafeMongoUriError ? error.message : '❌ Error seeding database');
     process.exit(1);
   }
 }

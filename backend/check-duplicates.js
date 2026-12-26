@@ -20,14 +20,17 @@ async function report(users) {
 
 if (require.main === module) {
   require('dotenv').config();
-  mongoose.connect(process.env.MONGODB_URI, { autoIndex: false, autoCreate: false })
+  const { assertSafeMongoUri, UnsafeMongoUriError } = require('./src/config/database');
+  Promise.resolve()
+    .then(() => assertSafeMongoUri(process.env.MONGODB_URI))
+    .then(mongoUri => mongoose.connect(mongoUri, { autoIndex: false, autoCreate: false }))
     .then(() => report(mongoose.connection.db.collection('users')))
     .then(result => {
       process.stdout.write(JSON.stringify(result, null, 2) + '\n');
       if (Object.values(result).some(rows => rows.length)) process.exitCode = 1;
     })
-    .catch(() => {
-      console.error('Duplicate report failed');
+    .catch(error => {
+      console.error(error instanceof UnsafeMongoUriError ? error.message : 'Duplicate report failed');
       process.exitCode = 2;
     })
     .finally(() => mongoose.disconnect());
