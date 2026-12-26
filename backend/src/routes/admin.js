@@ -7,6 +7,7 @@ const mongoose = require('mongoose');
 const User = require('../models/User');
 const Event = require('../models/Event');
 const Club = require('../models/Club');
+const { resolveOrganizerClub } = require('../config/clubs');
 const login = require('../services/login');
 const bcrypt = require('bcryptjs');
 const { authMiddleware, adminMiddleware } = require('../middleware/auth');
@@ -57,7 +58,6 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
     // Total counts
     const totalUsers = await User.countDocuments();
     const totalEvents = await Event.countDocuments();
-    const activeClubs = await Club.countDocuments();
 
     // Today's events
     const todaysEvents = await Event.find({
@@ -84,12 +84,17 @@ router.get('/analytics', authMiddleware, adminMiddleware, async (req, res) => {
     const organizers = await User.find({ role: 'organizer' })
       .select('name email department clubName')
       .sort({ name: 1 });
+    const activeClubs = new Set();
+    for (const organizer of organizers) {
+      const club = resolveOrganizerClub(organizer.email, organizer.clubName);
+      if (club) activeClubs.add(club.replace(/\s+/g, ' ').toLowerCase());
+    }
 
     res.json({
       stats: {
         totalUsers,
         totalEvents,
-        activeClubs,
+        activeClubs: activeClubs.size,
         todaysEventsCount: todaysEvents.length
       },
       todaysEvents: todaysEvents.map(event => event.summary()),

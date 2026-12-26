@@ -19,7 +19,7 @@ async function run() {
         const { pathname, hostname } = new URL(route.request().url());
         if (hostname !== 'ui.test') return route.abort();
         if (pathname === '/api/users/me') return route.fulfill({
-          json: { name: 'Test User', role, email: 'test@example.org', department: 'CSE' },
+          json: { name: 'Test User', role, clubName: 'Test Club', email: 'test@example.org', department: 'CSE' },
         });
         if (pathname === '/api/users/me/events') {
           registrations++;
@@ -32,7 +32,7 @@ async function run() {
           { _id: 's', title: 'Relay Race', type: 'sports' },
         ] });
         if (pathname === '/api/events/mine') return route.fulfill({ json: [{
-          _id: 'demo', title: 'Campus Day', eventDateKey: '2099-01-01', status: 'published',
+          _id: 'demo', title: 'Campus Day', club: 'Test Club', eventDateKey: '2099-01-01', status: 'published',
           participantCount: 1, maxParticipants: 10, type: 'technical',
         }] });
         if (pathname === '/api/events/my-club') return route.fulfill({ json: { club: 'Test Club' } });
@@ -55,8 +55,21 @@ async function run() {
       await page.getByText('test@example.org', { exact: true }).first().waitFor();
       assert.equal(await page.getByText('My Registered Events').count(), role === 'student' ? 1 : 0);
       assert.equal(registrations > 0, role === 'student');
+      assert.equal(await page.locator('a[href="/clubs"]').count() > 0, role === 'student');
+      assert.equal(await page.getByText('Test Club', { exact: true }).count(), role === 'student' ? 1 : 0);
       if (role === 'organizer') {
+        await page.goto('http://ui.test/events');
+        await page.getByText('Design Day', { exact: true }).waitFor();
+        assert.equal(await page.getByText(/Create New Event|Publish Event/).count(), 0);
         await page.goto('http://ui.test/organizer-dashboard');
+        await page.getByRole('button', { name: 'Create New Event' }).waitFor();
+        await page.getByText('View registrations').waitFor();
+        assert.equal(await page.locator('a[href="/clubs"]').count(), 0);
+        assert.equal(await page.getByText(/Test Club/).count(), 0);
+        await page.getByRole('button', { name: 'Edit', exact: true }).click();
+        await page.locator('#eventTitle').waitFor();
+        assert.equal(await page.locator('#eventClub').count(), 0);
+        await page.keyboard.press('Escape');
         await page.getByText('View registrations').click();
         const dialog = page.getByRole('dialog');
         await dialog.getByText('24CS07').waitFor();

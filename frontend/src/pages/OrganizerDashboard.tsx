@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2, Users, Trophy } from "lucide-react";
+import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Users, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -139,7 +139,6 @@ export default function OrganizerDashboard() {
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const [organizerName, setOrganizerName] = useState('');
   const [organizerDepartment, setOrganizerDepartment] = useState('');
-  const [clubInfo, setClubInfo] = useState<{ name: string; description?: string; members?: number; portalUrl?: string } | null>(null);
   const [events, setEvents] = useState<EventItem[]>([]);
   const [loading, setLoading] = useState(true);
   const [organizerClub, setOrganizerClub] = useState<string>('');
@@ -188,8 +187,7 @@ export default function OrganizerDashboard() {
       token
         ? fetch(API_BASE_URL + '/users/me', { headers: { Authorization: 'Bearer ' + token } }).then(r => (r.ok ? r.json() : null))
         : Promise.resolve(null),
-      fetch(API_BASE_URL + '/clubs').then(r => (r.ok ? r.json() : []))
-    ]).then(([eventsResult, clubResult, lbResult, meResult, clubsResult]) => {
+    ]).then(([eventsResult, clubResult, lbResult, meResult]) => {
       if (!active) return;
 
       if (eventsResult.status === 'fulfilled') {
@@ -220,15 +218,6 @@ export default function OrganizerDashboard() {
       if (meResult.status === 'fulfilled' && meResult.value) {
         if (meResult.value.name) setOrganizerName(meResult.value.name);
         if (meResult.value.department) setOrganizerDepartment(meResult.value.department);
-      }
-
-      if (resolvedClub && clubsResult.status === 'fulfilled' && Array.isArray(clubsResult.value)) {
-        const matched = clubsResult.value.find((c: { name?: string }) =>
-          c.name?.trim().toLowerCase() === resolvedClub.trim().toLowerCase()
-        );
-        setClubInfo(matched || null);
-      } else {
-        setClubInfo(null);
       }
     }).finally(() => {
       if (active) setLoading(false);
@@ -529,38 +518,13 @@ export default function OrganizerDashboard() {
         <div className="rounded-2xl border border-border bg-white p-6 shadow-sm flex flex-wrap items-start justify-between gap-4">
           <div className="flex items-start gap-4 min-w-0">
             <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
-              {organizerClub ? <Building2 className="h-6 w-6" /> : <BarChart3 className="h-6 w-6" />}
+              <BarChart3 className="h-6 w-6" />
             </div>
             <div className="min-w-0">
-              <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold text-foreground">
-                  {organizerClub ? `${organizerClub} Dashboard` : 'Event Organizer Dashboard'}
-                </h1>
-                {organizerClub && (
-                  <Badge className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15">
-                    {organizerClub}
-                  </Badge>
-                )}
-              </div>
+              <h1 className="text-2xl font-bold text-foreground">Event Organizer Dashboard</h1>
               <p className="text-sm text-muted-foreground mt-1">
                 Welcome back, {organizerName || userEmail}
-                {organizerClub
-                  ? ` — publish events for ${organizerClub}, upload posters, track event history, and view participants.`
-                  : ' — manage your club events, upload posters, and view participant rosters.'}
               </p>
-              {clubInfo?.description && (
-                <p className="text-xs text-muted-foreground mt-1">
-                  {clubInfo.description}
-                  {clubInfo.portalUrl && (
-                    <>
-                      {' '}&middot;{' '}
-                      <a href={clubInfo.portalUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
-                        Club Portal
-                      </a>
-                    </>
-                  )}
-                </p>
-              )}
             </div>
           </div>
           <Button disabled={loading || !organizerClub} onClick={() => openForm(null)} className="shrink-0">
@@ -583,7 +547,7 @@ export default function OrganizerDashboard() {
             <Card className="p-4 border-destructive/40 bg-destructive/5 text-destructive flex items-start gap-3">
               <ShieldAlert className="h-5 w-5 shrink-0 mt-0.5" />
               <div className="text-sm">
-                <p className="font-semibold">Club authorization required</p>
+                <p className="font-semibold">Event publishing unavailable</p>
                 <p className="text-destructive/90 mt-0.5">{clubError}</p>
               </div>
             </Card>
@@ -644,11 +608,6 @@ export default function OrganizerDashboard() {
                     <Badge variant="outline" className="text-xs font-semibold">
                       {formatEventType(item.type)}
                     </Badge>
-                    {item.club && (
-                      <Badge variant="secondary" className="text-xs font-medium">
-                        {item.club}
-                      </Badge>
-                    )}
                   </div>
                   <h3 className="break-words text-lg font-semibold">{item.title}</h3>
                   <p className="text-sm text-muted-foreground">{item.eventDateKey} &middot; {item.time} &middot; {item.venue}</p>
@@ -807,20 +766,6 @@ export default function OrganizerDashboard() {
             <DialogDescription>Dates and times are in India Standard Time.</DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="eventClub">Authorized Club</Label>
-              <Input
-                id="eventClub"
-                value={organizerClub}
-                readOnly
-                disabled
-                className="bg-muted font-medium text-foreground cursor-not-allowed"
-              />
-              <p className="text-xs text-muted-foreground">
-                Automatically assigned from your organizer email ({userEmail}).
-              </p>
-            </div>
-
             <div className="space-y-2">
               <Label htmlFor="eventTitle">Event Title</Label>
               <Input

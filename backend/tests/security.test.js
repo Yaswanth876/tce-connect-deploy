@@ -43,6 +43,28 @@ beforeAll(async () => {
 });
 
 
+test('active clubs count distinct organizer assignments including email mappings', async () => {
+  const count = async () => (await api('get', 'admin/analytics', 200, admin)).stats.activeClubs;
+  const create = (id, clubName) => api('post', 'admin/organizers', 201, admin, {
+    ...staff, email: id + '@tce.edu', clubName
+  });
+  const remove = user => api('delete', 'admin/organizers/' + user._id, 200, admin);
+  expect(await count()).toBe(1); // Staff maps to AI Association.
+  const unassigned = await create('unassigned', '   ');
+  const mappedDuplicate = await create('mappedduplicate', 'AI Association');
+  expect(await count()).toBe(1);
+  const first = await create('firstclub', 'Design Club');
+  expect(await count()).toBe(2);
+  const second = await create('secondclub', '  DESIGN   club ');
+  expect(await count()).toBe(2);
+  await remove(first);
+  expect(await count()).toBe(2);
+  await remove(second);
+  expect(await count()).toBe(1);
+  await remove(unassigned);
+  await remove(mappedDuplicate);
+});
+
 test('student signups enforce domain, normalized unique email and register number', async () => {
   await api('post', 'users/register', 400, null, staff);
   await api('post', 'users/register', 400, null, { ...student, email: staff.email });

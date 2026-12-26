@@ -39,7 +39,7 @@ export function AppShell({ breadcrumb, children, hero }: AppShellProps) {
     { label: "Dashboard", path: dashboardPath, icon: LayoutDashboard },
     { label: "Events", path: "/events", icon: Calendar },
     { label: "Leaderboard", path: "/leaderboard", icon: Trophy },
-    { label: "Clubs", path: "/clubs", icon: Building2 },
+    ...(role === "organizer" ? [] : [{ label: "Clubs", path: "/clubs", icon: Building2 }]),
     ...(isAuthenticated
       ? [
           { label: "Profile", path: "/profile", icon: User },

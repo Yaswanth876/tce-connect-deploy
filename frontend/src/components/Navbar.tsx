@@ -44,7 +44,7 @@ export const Navbar = ({ breadcrumb }: NavbarProps) => {
     { icon: Calendar, label: "Events", path: "/events" },
     { icon: LayoutDashboard, label: "Dashboard", path: dashboardPath },
     { icon: Trophy, label: "Leaderboard", path: "/leaderboard" },
-    { icon: Building2, label: "Clubs", path: "/clubs" },
+    ...(userRole === "organizer" ? [] : [{ icon: Building2, label: "Clubs", path: "/clubs" }]),
   ];
 
   const checkAuth = () => {

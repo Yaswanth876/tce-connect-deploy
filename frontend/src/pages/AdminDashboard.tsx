@@ -89,11 +89,7 @@ export default function AdminDashboard() {
       const result = await response.json();
       if (!response.ok) throw new Error(result.error || 'Could not create organizer');
       form.reset();
-      setData(current => current && {
-        ...current,
-        organizers: [...current.organizers, result],
-        stats: { ...current.stats, totalUsers: current.stats.totalUsers + 1 }
-      });
+      await fetchAnalytics(token);
       toast.success('Organizer created');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not create organizer');
@@ -120,11 +116,7 @@ export default function AdminDashboard() {
         return;
       }
       if (!response.ok) throw new Error(result.error || 'Could not delete organizer');
-      setData(current => current && {
-        ...current,
-        organizers: current.organizers.filter(item => item._id !== organizer._id),
-        stats: { ...current.stats, totalUsers: Math.max(0, current.stats.totalUsers - 1) }
-      });
+      await fetchAnalytics(token);
       toast.success('Organizer deleted');
     } catch (error) {
       toast.error(error instanceof Error ? error.message : 'Could not delete organizer');
@@ -292,7 +284,7 @@ export default function AdminDashboard() {
             </CardHeader>
             <CardContent>
               <div className="text-3xl font-bold text-primary">{data.stats.activeClubs}</div>
-              <p className="text-xs text-muted-foreground mt-1">Registered clubs</p>
+              <p className="text-xs text-muted-foreground mt-1">Clubs with at least one organizer</p>
             </CardContent>
           </Card>
 
@@ -442,7 +434,7 @@ export default function AdminDashboard() {
                 ))}
               </datalist>
               <div className="sm:col-span-2">
-                <Button type="submit" disabled={creating}>{creating ? 'Creating...' : 'Create organizer'}</Button>
+                <Button type="submit" disabled={creating || !!deletingId}>{creating ? 'Creating...' : 'Create organizer'}</Button>
               </div>
             </form>
             <div className="space-y-3">
@@ -485,7 +477,7 @@ export default function AdminDashboard() {
                         variant="outline"
                         size="sm"
                         className="text-destructive border-destructive/30 hover:bg-destructive/10 hover:text-destructive"
-                        disabled={deletingId === organizer._id}
+                        disabled={creating || !!deletingId}
                         onClick={() => deleteOrganizer(organizer)}
                         aria-label={`Delete ${organizer.name}`}
                       >

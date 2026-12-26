@@ -61,7 +61,7 @@ const Profile = () => {
   const initials = user.name.trim().split(/\s+/).slice(0, 2).map((word: string) => word[0]).join("").toUpperCase();
   const cards = [
     { label: "Email", value: user.email, icon: Mail },
-    { label: "Club", value: user.clubName, icon: Users },
+    { label: "Club", value: user.role !== "organizer" && user.clubName, icon: Users },
     { label: "Department", value: user.department, icon: Landmark },
     { label: "Year", value: user.year && user.year + " Year", icon: GraduationCap },
     { label: "Register Number", value: user.registerNumber, icon: Hash },

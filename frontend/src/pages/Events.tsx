@@ -1,7 +1,5 @@
-import ParticipationFields from '@/components/ParticipationFields';
-import { useNavigate } from "react-router-dom";
 import { useState, useEffect } from "react";
-import { Search, Calendar, SearchX, X, Sparkles, PlusCircle, Filter } from "lucide-react";
+import { Search, Calendar, SearchX, X, Sparkles } from "lucide-react";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
 import { EventCard } from "@/components/EventCard";
@@ -11,12 +9,11 @@ import { cn } from "@/lib/utils";
 import { Card } from "@/components/ui/card";
 import API_BASE_URL from "@/config/api";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
-import { fadeUp, fadeIn, staggerContainer, listItem, scaleIn } from "@/lib/animations";
+import { fadeIn, staggerContainer, listItem, scaleIn } from "@/lib/animations";
 
 const filters = ["All", "Technical"];
 
 const Events = () => {
-  const navigate = useNavigate();
   const [selectedFilter, setSelectedFilter] = useState("All");
   const [selectedClub, setSelectedClub] = useState("");
   const [sortByClub, setSortByClub] = useState(false);
@@ -78,7 +75,6 @@ const Events = () => {
     });
   }
 
-  const userRole = localStorage.getItem("tce_user_role");
 
   // Summary counts for filter chips
   const getFilterCount = (cat: string) => {
@@ -298,28 +294,6 @@ const Events = () => {
               )}
             </motion.div>
           )}
-
-          {/* Organizer Create Event Section */}
-          {userRole === "organizer" && (
-            <motion.div
-              variants={shouldReduceMotion ? {} : fadeUp}
-              initial="hidden"
-              animate="visible"
-            >
-              <Card className="p-6 border border-border/90 rounded-2xl shadow-sm bg-card">
-                <div className="flex items-center gap-2.5 mb-5 pb-3 border-b border-border/70">
-                  <div className="w-8 h-8 rounded-lg bg-primary/10 flex items-center justify-center">
-                    <PlusCircle className="h-5 w-5 text-primary" />
-                  </div>
-                  <div>
-                    <h2 className="text-lg font-bold text-foreground">Create New Event</h2>
-                    <p className="text-xs text-muted-foreground">Publish a new college event for students</p>
-                  </div>
-                </div>
-                <EventForm onCreated={createdId => navigate("/organizer-dashboard", { state: { createdId } })} />
-              </Card>
-            </motion.div>
-          )}
         </div>
       </main>
 
@@ -327,119 +301,5 @@ const Events = () => {
     </div>
   );
 };
-
-function EventForm({ onCreated }: { onCreated: (id: string) => void }) {
-  const [title, setTitle] = useState("");
-  const [description, setDescription] = useState("");
-  const [date, setDate] = useState("");
-  const [venue, setVenue] = useState("");
-  const [club, setClub] = useState(() => localStorage.getItem("tce_user_club") || "");
-  const [isLoading, setIsLoading] = useState(false);
-  const [error, setError] = useState("");
-  const token = localStorage.getItem("tce_token");
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setIsLoading(true);
-    setError("");
-    try {
-      const response = await fetch(`${API_BASE_URL}/events`, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${token}`
-        },
-        body: JSON.stringify({ title, description, date, venue, club, ...Object.fromEntries(new FormData(e.currentTarget)) })
-      });
-      const data = await response.json();
-      if (!response.ok) throw new Error(data.error || "Event creation failed");
-      setIsLoading(false);
-      setTitle(""); setDescription(""); setDate(""); setVenue("");
-      onCreated(data._id);
-    } catch (err: any) {
-      setError(err.message);
-      setIsLoading(false);
-    }
-  };
-
-  return (
-    <form onSubmit={handleSubmit} className="space-y-4 max-w-2xl">
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Event Title</label>
-          <Input
-            placeholder="e.g. AI Hackathon 2026"
-            value={title}
-            onChange={e => setTitle(e.target.value)}
-            required
-            className="rounded-xl"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Date</label>
-          <Input
-            type="date"
-            value={date}
-            onChange={e => setDate(e.target.value)}
-            required
-            className="rounded-xl"
-          />
-        </div>
-      </div>
-
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Venue</label>
-          <Input
-            placeholder="e.g. Mech Seminar Hall / CSE Lab 3"
-            value={venue}
-            onChange={e => setVenue(e.target.value)}
-            required
-            className="rounded-xl"
-          />
-        </div>
-        <div className="space-y-1.5">
-          <label className="text-xs font-semibold text-foreground">Club / Organization</label>
-          <Input
-            placeholder="e.g. AI Consortium"
-            value={club}
-            onChange={e => setClub(e.target.value)}
-            className="rounded-xl"
-          />
-        </div>
-      </div>
-
-      <div className="space-y-1.5">
-        <label className="text-xs font-semibold text-foreground">Description</label>
-        <Input
-          placeholder="Brief details about schedule, eligibility, and perks"
-          value={description}
-          onChange={e => setDescription(e.target.value)}
-          required
-          className="rounded-xl"
-        />
-      </div>
-
-      <ParticipationFields />
-      <AnimatePresence>
-        {error && (
-          <motion.div
-            initial={{ opacity: 0, y: -6 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -6 }}
-            transition={{ duration: 0.18 }}
-            className="p-3 text-xs text-destructive bg-destructive/10 border border-destructive/20 rounded-xl"
-          >
-            {error}
-          </motion.div>
-        )}
-      </AnimatePresence>
-
-      <Button type="submit" disabled={isLoading} className="rounded-xl font-semibold px-6">
-        {isLoading ? "Creating..." : "Publish Event"}
-      </Button>
-    </form>
-  );
-}
 
 export default Events;
