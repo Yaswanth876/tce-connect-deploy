@@ -15,6 +15,8 @@ lerna-debug.log*
 .env.*.local
 backend/.env
 frontend/.env
+mobile/.env
+.expo/
 
 # Build outputs
 dist/
