@@ -1,5 +1,8 @@
 import ParticipationFields from '@/components/ParticipationFields';
-import { useState, useEffect, useRef } from "react";
+import { LeaderboardCard } from '@/components/LeaderboardCard';
+import { LeaderboardEditor } from '@/components/LeaderboardEditor';
+import { LeaderboardRecord, leaderboardApi } from '@/lib/leaderboard';
+import { useState, useEffect, useRef, useMemo } from "react";
 import { useLocation } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
@@ -8,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2, Users } from "lucide-react";
+import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2, Users, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -17,6 +20,16 @@ import {
   DialogHeader,
   DialogTitle,
 } from "@/components/ui/dialog";
+import {
+  AlertDialog,
+  AlertDialogAction,
+  AlertDialogCancel,
+  AlertDialogContent,
+  AlertDialogDescription,
+  AlertDialogFooter,
+  AlertDialogHeader,
+  AlertDialogTitle,
+} from "@/components/ui/alert-dialog";
 import API_BASE_URL from "@/config/api";
 
 const MAX_POSTER_BYTES = 5 * 1024 * 1024;
@@ -141,6 +154,14 @@ export default function OrganizerDashboard() {
   const [people, setPeople] = useState<Participant[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
 
+  // Leaderboard state
+  const [leaderboards, setLeaderboards] = useState<LeaderboardRecord[]>([]);
+  const [leaderboardLoading, setLeaderboardLoading] = useState(false);
+  const [editingLeaderboard, setEditingLeaderboard] = useState<LeaderboardRecord | null>(null);
+  const [deletingLeaderboard, setDeletingLeaderboard] = useState<LeaderboardRecord | null>(null);
+  const [leaderboardBusy, setLeaderboardBusy] = useState(false);
+  const manageLeaderboardRef = useRef<HTMLDivElement | null>(null);
+
   // Form states
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
@@ -163,11 +184,12 @@ export default function OrganizerDashboard() {
     Promise.allSettled([
       eventsApi<EventItem[]>('/mine'),
       eventsApi<{ club: string; email: string }>('/my-club'),
+      leaderboardApi<LeaderboardRecord[]>('/mine'),
       token
         ? fetch(API_BASE_URL + '/users/me', { headers: { Authorization: 'Bearer ' + token } }).then(r => (r.ok ? r.json() : null))
         : Promise.resolve(null),
       fetch(API_BASE_URL + '/clubs').then(r => (r.ok ? r.json() : []))
-    ]).then(([eventsResult, clubResult, meResult, clubsResult]) => {
+    ]).then(([eventsResult, clubResult, lbResult, meResult, clubsResult]) => {
       if (!active) return;
 
       if (eventsResult.status === 'fulfilled') {
@@ -177,6 +199,10 @@ export default function OrganizerDashboard() {
         if (created) setTab(created.eventDateKey < todayIST() ? 'Past' : 'Upcoming');
       } else {
         toast.error(eventsResult.reason?.message || 'Could not load events');
+      }
+
+      if (lbResult.status === 'fulfilled') {
+        setLeaderboards(Array.isArray(lbResult.value) ? lbResult.value : []);
       }
 
       const resolvedClub = clubResult.status === 'fulfilled' ? clubResult.value.club : '';
@@ -210,6 +236,73 @@ export default function OrganizerDashboard() {
 
     return () => { active = false; window.clearInterval(clock); };
   }, [location.state]);
+
+  useEffect(() => {
+    if (location.state?.section === 'leaderboard' && manageLeaderboardRef.current) {
+      manageLeaderboardRef.current.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
+  }, [location.state, loading]);
+
+  async function refreshLeaderboards() {
+    setLeaderboardLoading(true);
+    try {
+      const items = await leaderboardApi<LeaderboardRecord[]>('/mine');
+      setLeaderboards(Array.isArray(items) ? items : []);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not refresh leaderboards');
+    } finally {
+      setLeaderboardLoading(false);
+    }
+  }
+
+  function handleLeaderboardSaved(record: LeaderboardRecord, mode: 'created' | 'updated') {
+    setLeaderboards(prev =>
+      mode === 'created'
+        ? [record, ...prev]
+        : prev.map(item => (item._id === record._id ? record : item))
+    );
+    setEditingLeaderboard(null);
+  }
+
+  function handleEditLeaderboard(record: LeaderboardRecord) {
+    setEditingLeaderboard(record);
+    manageLeaderboardRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  }
+
+  async function handleQuickPublish(record: LeaderboardRecord) {
+    setLeaderboardBusy(true);
+    try {
+      const updated = await leaderboardApi<LeaderboardRecord>(`/${record._id}`, {
+        method: 'PUT',
+        body: { status: 'published', eventType: record.eventType, entries: record.entries },
+      });
+      setLeaderboards(prev => prev.map(item => (item._id === updated._id ? updated : item)));
+      toast.success('Leaderboard published successfully');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Complete all 3 positions before publishing');
+      handleEditLeaderboard(record);
+    } finally {
+      setLeaderboardBusy(false);
+    }
+  }
+
+  async function confirmDeleteLeaderboard() {
+    if (!deletingLeaderboard) return;
+    setLeaderboardBusy(true);
+    try {
+      await leaderboardApi(`/${deletingLeaderboard._id}`, { method: 'DELETE' });
+      setLeaderboards(prev => prev.filter(item => item._id !== deletingLeaderboard._id));
+      if (editingLeaderboard?._id === deletingLeaderboard._id) {
+        setEditingLeaderboard(null);
+      }
+      toast.success('Leaderboard deleted successfully');
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : 'Could not delete leaderboard');
+    } finally {
+      setLeaderboardBusy(false);
+      setDeletingLeaderboard(null);
+    }
+  }
 
   useEffect(() => {
     if (!selected) return;
@@ -412,6 +505,15 @@ export default function OrganizerDashboard() {
     }
   }
 
+  const eligibleLeaderboardEvents = useMemo(
+    () => events.filter(item => item.status === 'published' && item.eventDateKey < today),
+    [events, today]
+  );
+  const existingLeaderboardEventIds = useMemo(
+    () => new Set(leaderboards.map(lb => lb.event?._id).filter((id): id is string => Boolean(id))),
+    [leaderboards]
+  );
+
   const group = (item: EventItem) => item.status === 'cancelled' ? 'Cancelled' :
     item.eventDateKey < today ? 'Past' : 'Upcoming';
   const stats = {
@@ -571,7 +673,133 @@ export default function OrganizerDashboard() {
               </div>
             </Card>
           ))}
+
+          {/* Section A: Manage Leaderboard */}
+          <section ref={manageLeaderboardRef} id="manage-leaderboard" className="pt-6 border-t border-border space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2.5">
+                <div className="h-10 w-10 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+                  <Trophy className="h-5 w-5" />
+                </div>
+                <div>
+                  <h2 className="text-xl font-bold text-foreground">Manage Leaderboard</h2>
+                  <p className="text-sm text-muted-foreground">
+                    Enter, draft, publish, edit, or delete winners for your completed events.
+                  </p>
+                </div>
+              </div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={refreshLeaderboards}
+                disabled={leaderboardLoading}
+              >
+                {leaderboardLoading ? 'Refreshing...' : 'Refresh'}
+              </Button>
+            </div>
+
+            <LeaderboardEditor
+              eligibleEvents={eligibleLeaderboardEvents}
+              existingEventIds={existingLeaderboardEventIds}
+              editingRecord={editingLeaderboard}
+              onSaved={handleLeaderboardSaved}
+              onCancel={editingLeaderboard ? () => setEditingLeaderboard(null) : undefined}
+            />
+
+            {/* Organizer's Draft Leaderboards */}
+            {leaderboards.some(lb => lb.status === 'draft') && (
+              <div className="space-y-4">
+                <h3 className="text-base font-semibold text-foreground flex items-center gap-2">
+                  Draft Leaderboards
+                  <Badge variant="outline" className="bg-amber-50 text-amber-800 border-amber-200">
+                    {leaderboards.filter(lb => lb.status === 'draft').length}
+                  </Badge>
+                </h3>
+                <div className="space-y-4">
+                  {leaderboards
+                    .filter(lb => lb.status === 'draft')
+                    .map(lb => (
+                      <LeaderboardCard
+                        key={lb._id}
+                        leaderboard={lb}
+                        showStatus
+                        onEdit={handleEditLeaderboard}
+                        onPublish={handleQuickPublish}
+                        onDelete={setDeletingLeaderboard}
+                        busy={leaderboardBusy}
+                      />
+                    ))}
+                </div>
+              </div>
+            )}
+          </section>
+
+          {/* Section B: Previous Event Winners (Published) */}
+          <section id="previous-event-winners" className="pt-6 border-t border-border space-y-5">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <h2 className="text-xl font-bold text-foreground">Previous Event Winners</h2>
+                <p className="text-sm text-muted-foreground">
+                  Published results from completed events managed by you.
+                </p>
+              </div>
+              <Badge className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15">
+                {leaderboards.filter(lb => lb.status === 'published').length} Published
+              </Badge>
+            </div>
+
+            {leaderboards.filter(lb => lb.status === 'published').length === 0 ? (
+              <Card className="p-8 text-center bg-white border-border rounded-2xl space-y-2">
+                <Trophy className="h-8 w-8 text-primary/40 mx-auto" />
+                <p className="text-sm font-medium text-foreground">No published event winners yet</p>
+                <p className="text-xs text-muted-foreground">
+                  Use the Manage Leaderboard section above to enter and publish results for completed events.
+                </p>
+              </Card>
+            ) : (
+              <div className="space-y-5">
+                {leaderboards
+                  .filter(lb => lb.status === 'published')
+                  .map(lb => (
+                    <LeaderboardCard
+                      key={lb._id}
+                      leaderboard={lb}
+                      showStatus
+                      onEdit={handleEditLeaderboard}
+                      onDelete={setDeletingLeaderboard}
+                      busy={leaderboardBusy}
+                    />
+                  ))}
+              </div>
+            )}
+          </section>
         </div>
+
+      <AlertDialog
+        open={Boolean(deletingLeaderboard)}
+        onOpenChange={(open) => { if (!open && !leaderboardBusy) setDeletingLeaderboard(null); }}
+      >
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Delete leaderboard results?</AlertDialogTitle>
+            <AlertDialogDescription>
+              This will permanently remove the leaderboard for{' '}
+              <strong>{deletingLeaderboard?.event?.title || 'this event'}</strong>. The event itself will not be deleted.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter>
+            <AlertDialogCancel disabled={leaderboardBusy}>Cancel</AlertDialogCancel>
+            <AlertDialogAction
+              onClick={() => void confirmDeleteLeaderboard()}
+              disabled={leaderboardBusy}
+              className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
+            >
+              {leaderboardBusy ? 'Deleting...' : 'Delete Results'}
+            </AlertDialogAction>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
       <Dialog open={showForm} onOpenChange={open => { if (!loading) setShowForm(open); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>

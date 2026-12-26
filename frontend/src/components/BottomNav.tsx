@@ -1,4 +1,4 @@
-import { Calendar, MessageCircle, User, LayoutDashboard } from "lucide-react";
+import { Calendar, Trophy, User, LayoutDashboard } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useEffect, useState } from "react";
 import { useLocation } from "react-router-dom";
@@ -6,6 +6,7 @@ import { getUserRole } from "@/lib/auth";
 
 const navItems = [
   { icon: Calendar, label: "Events", path: "/events" },
+  { icon: Trophy, label: "Leaderboard", path: "/leaderboard" },
 ];
 
 export const BottomNav = () => {

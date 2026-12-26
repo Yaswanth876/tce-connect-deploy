@@ -7,11 +7,19 @@ const Team = require('./models/Team');
 const Invite = require('./models/Invite');
 const InviteLimit = require('./models/InviteLimit');
 const Registration = require('./models/Registration');
+const Leaderboard = require('./models/Leaderboard');
 
 async function start() {
   if (!process.env.JWT_SECRET) throw new Error('Missing JWT secret');
   await mongoose.connect(process.env.MONGODB_URI);
-  await Promise.all([User.init(), Registration.init(), Team.init(), Invite.init(), InviteLimit.init()]);
+  await Promise.all([
+    User.init(),
+    Registration.init(),
+    Team.init(),
+    Invite.init(),
+    InviteLimit.init(),
+    Leaderboard.init(),
+  ]);
   if (await mongoose.connection.db.collection('events').findOne({ participants: { $exists: true } })) {
     console.error('Run the registration migration before starting this version.');
     throw new Error('Legacy events found');

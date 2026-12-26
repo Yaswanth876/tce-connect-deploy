@@ -1,4 +1,4 @@
-import { Calendar, Building2, ChevronRight, Menu, X, User, LogOut, Settings, LayoutDashboard } from "lucide-react";
+import { Calendar, Building2, ChevronRight, Menu, X, User, LogOut, Settings, LayoutDashboard, Trophy } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -43,6 +43,7 @@ export const Navbar = ({ breadcrumb }: NavbarProps) => {
   const navItems = [
     { icon: Calendar, label: "Events", path: "/events" },
     { icon: LayoutDashboard, label: "Dashboard", path: dashboardPath },
+    { icon: Trophy, label: "Leaderboard", path: "/leaderboard" },
     { icon: Building2, label: "Clubs", path: "/clubs" },
   ];
 

@@ -3,7 +3,7 @@ import { useNavigate } from "react-router-dom";
 import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Calendar, Users, Award, TrendingUp, MapPin, GraduationCap } from "lucide-react";
+import { Calendar, Users, Award, TrendingUp, MapPin, GraduationCap, Trophy } from "lucide-react";
 import { toast } from "sonner";
 import API_BASE_URL from "@/config/api";
 import { motion, useReducedMotion } from "framer-motion";
@@ -112,7 +112,7 @@ export default function StudentDashboard() {
         <motion.div variants={itemVariants}>
           <Card className="p-6 bg-white rounded-2xl shadow-sm border-border">
             <h2 className="text-lg font-semibold mb-4">Quick Actions</h2>
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-3">
               <Button
                 onClick={() => navigate("/events")}
                 className="h-auto py-3.5 justify-start rounded-xl"
@@ -120,6 +120,14 @@ export default function StudentDashboard() {
               >
                 <Calendar className="h-4 w-4 mr-2 text-primary" />
                 Browse Events
+              </Button>
+              <Button
+                onClick={() => navigate("/leaderboard")}
+                className="h-auto py-3.5 justify-start rounded-xl border-primary/30 hover:bg-primary/5"
+                variant="outline"
+              >
+                <Trophy className="h-4 w-4 mr-2 text-primary" />
+                Leaderboard
               </Button>
               <Button
                 onClick={() => navigate("/clubs")}

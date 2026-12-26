@@ -108,3 +108,29 @@ Students and organizers sign in through `POST /api/users/login`. Admins use `POS
 The login response includes the database role in user.role. New session tokens contain the user ID and timing claims. Protected requests reload the account role, so database role changes take effect on the next request.
 
 Published events remain publicly readable. An organizer may list their own events through `GET /api/events/mine`, inspect their own history and rosters, and edit or cancel their own events. Attempts to manage another organizer's events return 403. Admin access to history, rosters and cancellation remains separate.
+
+## Previous Events Leaderboard
+
+One leaderboard document is allowed per completed, non-cancelled event (`eventDateKey < today` in `Asia/Kolkata`). MongoDB enforces uniqueness on `event`. `organizer` is always derived server-side from `event.organizer`.
+
+- **Access rules**:
+  - **Students**: Read-only access to all `published` leaderboards.
+  - **Admins**: Read-only access to all leaderboards (`published` on `/api/leaderboards`, both `draft` and `published` on `/api/leaderboards/admin`).
+  - **Organizers**: Full create, edit, draft, publish, update, and delete access **only** for their own completed, non-cancelled events. On `GET /api/leaderboards`, organizers receive only their own published event winners.
+- **Validation**:
+  - `eventType`: `individual` or `team`.
+  - `status`: `draft` or `published`.
+  - `position`: unique integer in `{1, 2, 3}` (no duplicates per event).
+  - `academicYear`: one of `1st Year`, `2nd Year`, `3rd Year`, `4th Year`, `PG 1st Year`, `PG 2nd Year`.
+  - Publishing (`status: "published"`) requires all three positions (1, 2, 3) with complete winner details (`studentName`, `registerNumber`, `academicYear` for individual; `teamName` and at least one complete member `{name, registerNumber, academicYear}` for team).
+- **Leaderboard response**: `{_id, event, organizer, eventType, status, publishedAt, entries, createdAt, updatedAt}` with populated `event` (`title, eventDateKey, date, club, type, venue, time, posterUrl, participationType, status`) and `organizer` (`name, clubName`, plus `email` for admins only).
+
+| Method and path | Access | Body | Success | Additional errors |
+|---|---|---|---|---|
+| GET /leaderboards | Auth (all roles) | - | 200 Leaderboard[] (published; own-only for organizer; optional `?eventType=&search=`) | 401 |
+| GET /leaderboards/mine | Organizer | - | 200 own Leaderboard[] (draft + published) | 401,403 |
+| GET /leaderboards/admin | Admin | - | 200 all Leaderboard[] (draft + published; optional `?status=&eventType=`) | 401,403 |
+| GET /leaderboards/:id | Auth | - | 200 Leaderboard (drafts owner/admin only) | 400,403,404 |
+| POST /leaderboards | Organizer only | {event,eventType,status,entries} | 201 Leaderboard | 400,403,404,409 duplicate/not completed/cancelled |
+| PUT /leaderboards/:id | Organizer owner only | {eventType?,status?,entries?} | 200 Leaderboard | 400,403,404,409 not completed/cancelled |
+| DELETE /leaderboards/:id | Organizer owner only | - | 200 Message | 400,403,404 |

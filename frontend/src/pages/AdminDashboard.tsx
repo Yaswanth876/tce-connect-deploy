@@ -3,6 +3,8 @@ import { useNavigate } from 'react-router-dom';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
+import { LeaderboardCard } from '@/components/LeaderboardCard';
+import { LeaderboardRecord, leaderboardApi } from '@/lib/leaderboard';
 import {
   Users,
   Calendar,
@@ -12,7 +14,8 @@ import {
   CalendarClock,
   CalendarCheck,
   CalendarDays,
-  Trash2
+  Trash2,
+  Trophy
 } from 'lucide-react';
 import { toast } from 'sonner';
 import API_BASE_URL from '@/config/api';
@@ -68,6 +71,8 @@ export default function AdminDashboard() {
   const [creating, setCreating] = useState(false);
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [clubs, setClubs] = useState<ClubOption[]>([]);
+  const [leaderboards, setLeaderboards] = useState<LeaderboardRecord[]>([]);
+  const [lbFilter, setLbFilter] = useState<'all' | 'published' | 'draft'>('all');
 
   async function createOrganizer(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -148,6 +153,11 @@ export default function AdminDashboard() {
         if (Array.isArray(clubList)) setClubs(clubList);
       })
       .catch(() => {});
+    leaderboardApi<LeaderboardRecord[]>('/admin', { tokenOverride: token })
+      .then((list) => {
+        if (Array.isArray(list)) setLeaderboards(list);
+      })
+      .catch(() => {});
   }, [navigate]);
 
   const fetchAnalytics = async (token: string) => {
@@ -223,13 +233,23 @@ export default function AdminDashboard() {
               <h1 className="text-2xl font-bold text-primary">Admin Dashboard</h1>
               <p className="text-sm text-muted-foreground">Welcome back, {adminUser?.name}</p>
             </div>
-            <Button
-              onClick={handleLogout}
-              className="flex items-center gap-2"
-            >
-              <LogOut className="h-4 w-4" />
-              Logout
-            </Button>
+            <div className="flex items-center gap-2.5">
+              <Button
+                variant="outline"
+                onClick={() => navigate('/leaderboard')}
+                className="flex items-center gap-2 border-primary/30 text-primary hover:bg-primary/5"
+              >
+                <Trophy className="h-4 w-4" />
+                Leaderboard
+              </Button>
+              <Button
+                onClick={handleLogout}
+                className="flex items-center gap-2"
+              >
+                <LogOut className="h-4 w-4" />
+                Logout
+              </Button>
+            </div>
           </div>
         </div>
       </div>
@@ -477,6 +497,56 @@ export default function AdminDashboard() {
                 ))
               )}
             </div>
+          </CardContent>
+        </Card>
+
+        {/* Event Leaderboards (Read-Only) */}
+        <Card className="border-2 hover:shadow-lg transition-shadow mt-8">
+          <CardHeader>
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="flex items-center gap-2">
+                  <Trophy className="h-5 w-5 text-primary" />
+                  <CardTitle className="text-primary">Event Leaderboards</CardTitle>
+                  <Badge variant="outline" className="text-xs ml-1">Read-only</Badge>
+                </div>
+                <CardDescription className="mt-1">
+                  All previous event results across organizers. Only event organizers can create or edit entries.
+                </CardDescription>
+              </div>
+              <div className="flex items-center gap-1.5">
+                {(['all', 'published', 'draft'] as const).map((status) => (
+                  <Button
+                    key={status}
+                    type="button"
+                    size="sm"
+                    variant={lbFilter === status ? 'default' : 'outline'}
+                    onClick={() => setLbFilter(status)}
+                    className="capitalize text-xs"
+                  >
+                    {status} ({leaderboards.filter(lb => status === 'all' || lb.status === status).length})
+                  </Button>
+                ))}
+              </div>
+            </div>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {leaderboards.filter(lb => lbFilter === 'all' || lb.status === lbFilter).length === 0 ? (
+              <p className="text-sm text-muted-foreground text-center py-6">
+                No {lbFilter === 'all' ? '' : `${lbFilter} `}leaderboards found.
+              </p>
+            ) : (
+              leaderboards
+                .filter(lb => lbFilter === 'all' || lb.status === lbFilter)
+                .map((lb) => (
+                  <LeaderboardCard
+                    key={lb._id}
+                    leaderboard={lb}
+                    showStatus
+                    showOrganizer
+                  />
+                ))
+            )}
           </CardContent>
         </Card>
       </div>

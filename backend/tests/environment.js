@@ -53,6 +53,8 @@ module.exports = class DatabaseEnvironment extends TestEnvironment {
       secret: process.env.JWT_SECRET,
       app: require('../src/app'),
       User: require('../src/models/User'),
+      Event: require('../src/models/Event'),
+      Leaderboard: require('../src/models/Leaderboard'),
       migrate: require('../migrate-registrations'),
       report: require('../check-duplicates'),
       connection: mongoose.connection

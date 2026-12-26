@@ -53,6 +53,10 @@ app.use('/api/clubs', clubRoutes);
 const adminRoutes = require('./routes/admin');
 app.use('/api/admin', adminRoutes);
 
+// Leaderboard routes
+const leaderboardRoutes = require('./routes/leaderboard');
+app.use('/api/leaderboards', leaderboardRoutes);
+
 
 app.use((err, req, res, next) => {
   if (err.type === 'entity.too.large' || err.status === 413) {

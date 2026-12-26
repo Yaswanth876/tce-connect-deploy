@@ -4,6 +4,7 @@ import {
   LayoutDashboard,
   Calendar,
   Building2,
+  Trophy,
   User,
   Settings,
   LogOut,
@@ -37,6 +38,7 @@ export function AppShell({ breadcrumb, children, hero }: AppShellProps) {
   const sidebarItems = [
     { label: "Dashboard", path: dashboardPath, icon: LayoutDashboard },
     { label: "Events", path: "/events", icon: Calendar },
+    { label: "Leaderboard", path: "/leaderboard", icon: Trophy },
     { label: "Clubs", path: "/clubs", icon: Building2 },
     ...(isAuthenticated
       ? [
