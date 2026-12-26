@@ -14,6 +14,7 @@ async function start() {
   if (!process.env.JWT_SECRET) throw new Error('Missing JWT secret');
   const mongoUri = assertSafeMongoUri(process.env.MONGODB_URI);
   await mongoose.connect(mongoUri);
+  console.log('Connected to MongoDB');
   await Promise.all([
     User.init(),
     Registration.init(),
@@ -26,7 +27,10 @@ async function start() {
     console.error('Run the registration migration before starting this version.');
     throw new Error('Legacy events found');
   }
-  app.listen(process.env.PORT || 5000);
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => {
+    console.log(`Server listening on http://localhost:${port}`);
+  });
 }
 
 start().catch(async (error) => {
