@@ -77,8 +77,18 @@ export default function TeamPanel({ eventId, registered, minimum, maximum, full,
       {info?.invites?.map(item => (
         <div key={item._id} className="space-y-2 border-t pt-3 text-sm">
           <p className="break-all font-medium">{item.email}</p>
-          <p className="capitalize">{item.status} {item.status === 'pending' && (item.deliveryStatus === 'console'
-            ? '(local preview only)' : '(' + item.deliveryStatus + ')')}</p>
+          <p className="capitalize">
+            {item.status}{' '}
+            {item.status === 'pending' && (
+              item.deliveryStatus === 'console'
+                ? '(not sent — local preview mode; configure EMAIL_MODE=brevo in backend/.env)'
+                : item.deliveryStatus === 'failed'
+                ? '(email delivery failed — check Brevo config or click Resend)'
+                : item.deliveryStatus === 'sent'
+                ? '(email sent)'
+                : `(${item.deliveryStatus})`
+            )}
+          </p>
           <div className="flex gap-2">
             {item.canResend && <Button size="sm" variant="outline" disabled={busy}
               onClick={() => change('/invites/' + item._id + '/resend')}>Resend</Button>}

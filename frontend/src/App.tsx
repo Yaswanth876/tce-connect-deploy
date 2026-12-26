@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
 import { useEffect } from "react";
 import Events from "./pages/Events";
+import Clubs from "./pages/Clubs";
 import EventDetails from "./pages/EventDetails";
 import Invite from "./pages/Invite";
 import Login from "./pages/Login";
@@ -40,6 +41,7 @@ const App = () => (
           {/* Public Routes */}
           <Route path="/" element={<Login />} />
           <Route path="/events" element={<Events />} />
+          <Route path="/clubs" element={<Clubs />} />
           <Route path="/events/:id" element={<EventDetails />} />
           <Route path="/invite" element={<Invite />} />
           <Route path="/login" element={<Login />} />

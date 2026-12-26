@@ -1,4 +1,4 @@
-import { Calendar, MessageCircle, Menu, X, User, LogOut, Settings, LayoutDashboard } from "lucide-react";
+import { Calendar, Building2, ChevronRight, Menu, X, User, LogOut, Settings, LayoutDashboard } from "lucide-react";
 import { NavLink } from "@/components/NavLink";
 import { useState, useEffect } from "react";
 import { useNavigate, useLocation, Link } from "react-router-dom";
@@ -16,9 +16,11 @@ import { clearAuth, getUserRole } from "@/lib/auth";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { slideDown, staggerContainer, listItem } from "@/lib/animations";
 
-const navItems: { icon: any; label: string; path: string }[] = [];
+interface NavbarProps {
+  breadcrumb?: string[];
+}
 
-export const Navbar = () => {
+export const Navbar = ({ breadcrumb }: NavbarProps) => {
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
   const [userEmail, setUserEmail] = useState("");
@@ -31,6 +33,18 @@ export const Navbar = () => {
       ? "/organizer-dashboard"
       : "/student-dashboard"
     : "/login";
+
+  const dashboardPath = isAuthenticated
+    ? userRole === "organizer"
+      ? "/organizer-dashboard"
+      : "/student-dashboard"
+    : "/login";
+
+  const navItems = [
+    { icon: Calendar, label: "Events", path: "/events" },
+    { icon: LayoutDashboard, label: "Dashboard", path: dashboardPath },
+    { icon: Building2, label: "Clubs", path: "/clubs" },
+  ];
 
   const checkAuth = () => {
     const authStatus = localStorage.getItem("tce_isAuthenticated");
@@ -90,40 +104,60 @@ export const Navbar = () => {
   const itemVariants = shouldReduceMotion ? {} : listItem;
 
   return (
-    <nav className="bg-white/95 text-foreground shadow-lg sticky top-0 z-50 backdrop-blur-md border-b border-border">
-      <div className="max-w-7xl mx-auto px-3 sm:px-4 lg:px-8">
-        <div className="flex items-center justify-between h-14 sm:h-16">
-          {/* Logo - Enhanced for Mobile */}
-          <Link to="/events" className="flex items-center gap-1.5 sm:gap-2 group cursor-pointer">
-            <div className="relative">
-              <div className="absolute inset-0 bg-primary/10 rounded-full blur-md group-hover:bg-primary/20 transition-all"></div>
+    <nav className="bg-white/95 text-foreground shadow-sm sticky top-0 z-50 backdrop-blur-md border-b border-border">
+      <div className="max-w-full mx-auto px-3 sm:px-5 lg:px-6">
+        <div className="flex items-center justify-between h-14 sm:h-16 gap-4">
+          {/* Logo + Breadcrumb */}
+          <div className="flex items-center gap-3 min-w-0">
+            <Link to={logoPath} className="flex items-center gap-2 group cursor-pointer shrink-0">
               <motion.img
                 src="/tce-logo.png"
                 alt="TCE Logo"
-                className="h-8 w-8 sm:h-10 sm:w-10 object-contain relative z-10"
-                whileHover={shouldReduceMotion ? undefined : { scale: 1.12 }}
+                className="h-8 w-8 sm:h-10 sm:w-10 object-contain"
+                whileHover={shouldReduceMotion ? undefined : { scale: 1.08 }}
                 transition={{ type: "spring", stiffness: 380, damping: 30 }}
                 onError={(e) => {
                   e.currentTarget.style.display = 'none';
                 }}
               />
-            </div>
-            <div className="text-base sm:text-lg font-bold flex items-center gap-1 sm:gap-2">
-              <span className="text-primary group-hover:scale-110 transition-transform duration-300">TCE</span>
-              <span className="text-foreground transition-all duration-300 hidden xs:inline">Connect</span>
-            </div>
-          </Link>
+              <div className="text-base sm:text-lg font-bold flex items-center gap-1">
+                <span className="text-primary">TCE</span>
+                <span className="text-foreground hidden xs:inline">Connect</span>
+              </div>
+            </Link>
 
-          {/* Desktop Navigation - Improved */}
-          <div className="hidden md:flex items-center gap-2">
+            {breadcrumb && breadcrumb.length > 0 && (
+              <div className="hidden sm:flex items-center gap-1.5 text-sm pl-3 border-l border-border min-w-0">
+                <span className="font-semibold text-primary shrink-0">TCE Connect</span>
+                {breadcrumb.map((crumb, idx) => (
+                  <span key={`${crumb}-${idx}`} className="flex items-center gap-1.5 min-w-0">
+                    <ChevronRight className="h-3.5 w-3.5 text-muted-foreground shrink-0" />
+                    <span
+                      className={
+                        idx === breadcrumb.length - 1
+                          ? "font-semibold text-foreground truncate"
+                          : "text-muted-foreground truncate"
+                      }
+                    >
+                      {crumb}
+                    </span>
+                  </span>
+                ))}
+              </div>
+            )}
+          </div>
+
+          {/* Desktop Navigation */}
+          <div className="hidden md:flex items-center gap-1">
             {navItems.map((item) => (
               <NavLink
-                key={item.path}
+                key={item.label}
                 to={item.path}
-                end
-                className="px-4 py-1.5 rounded-lg text-foreground/80 hover:bg-primary/10 hover:text-primary transition-all duration-300 font-medium border border-transparent text-sm"
-                activeClassName="text-primary font-bold border-primary bg-transparent"
+                end={item.path === "/events" || item.path === "/clubs"}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-lg text-foreground/80 hover:bg-primary/10 hover:text-primary transition-colors font-medium text-sm"
+                activeClassName="text-primary bg-primary/10 font-semibold"
               >
+                <item.icon className="h-4 w-4" />
                 <span>{item.label}</span>
               </NavLink>
             ))}

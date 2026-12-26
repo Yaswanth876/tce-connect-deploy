@@ -1,7 +1,7 @@
 import ParticipationFields from '@/components/ParticipationFields';
 import { useState, useEffect, useRef } from "react";
 import { useLocation } from "react-router-dom";
-import { Navbar } from "@/components/Navbar";
+import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -417,17 +417,18 @@ export default function OrganizerDashboard() {
   const visible = events.filter(item => group(item) === tab);
 
   return (
-    <div className="flex flex-col min-h-screen bg-background">
-      <Navbar />
-      <div className="flex-1">
-        {/* Header */}
-        <header className="bg-white border-b border-border p-4 lg:p-6 animate-fade-in shadow-md">
-          <div className="max-w-6xl mx-auto flex flex-wrap items-center justify-between gap-4">
-            <div>
+    <AppShell
+      breadcrumb={["Organizer", "Dashboard"]}
+      hero={
+        <div className="rounded-2xl border border-border bg-white p-6 shadow-sm flex flex-wrap items-start justify-between gap-4">
+          <div className="flex items-start gap-4 min-w-0">
+            <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+              {organizerClub ? <Building2 className="h-6 w-6" /> : <BarChart3 className="h-6 w-6" />}
+            </div>
+            <div className="min-w-0">
               <div className="flex flex-wrap items-center gap-2.5">
-                <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-                  {organizerClub ? <Building2 className="h-6 w-6 text-primary" /> : <BarChart3 className="h-6 w-6 text-primary" />}
-                  {organizerClub ? `${organizerClub} — Organizer Dashboard` : 'Event Organizer Dashboard'}
+                <h1 className="text-2xl font-bold text-foreground">
+                  {organizerClub ? `${organizerClub} Dashboard` : 'Event Organizer Dashboard'}
                 </h1>
                 {organizerClub && (
                   <Badge className="bg-primary/10 text-primary border border-primary/20 hover:bg-primary/15">
@@ -437,14 +438,16 @@ export default function OrganizerDashboard() {
               </div>
               <p className="text-sm text-muted-foreground mt-1">
                 Welcome back, {organizerName || userEmail}
-                {organizerClub ? ` • Managing events for ${organizerClub}` : ''}
+                {organizerClub
+                  ? ` — publish events for ${organizerClub}, upload posters, track event history, and view participants.`
+                  : ' — manage your club events, upload posters, and view participant rosters.'}
               </p>
               {clubInfo?.description && (
                 <p className="text-xs text-muted-foreground mt-1">
                   {clubInfo.description}
                   {clubInfo.portalUrl && (
                     <>
-                      {' '}·{' '}
+                      {' '}&middot;{' '}
                       <a href={clubInfo.portalUrl} target="_blank" rel="noreferrer" className="text-primary hover:underline">
                         Club Portal
                       </a>
@@ -454,10 +457,14 @@ export default function OrganizerDashboard() {
               )}
             </div>
           </div>
-        </header>
-
+          <Button disabled={loading || !organizerClub} onClick={() => openForm(null)} className="shrink-0">
+            <Plus className="mr-2 h-4 w-4" />Create New Event
+          </Button>
+        </div>
+      }
+    >
         {/* Dashboard Content */}
-        <div className="max-w-6xl mx-auto px-4 lg:px-6 py-6 space-y-6">
+        <div className="space-y-6">
           {/* Loading State */}
           {loading && (
             <div className="text-center py-4">
@@ -478,9 +485,9 @@ export default function OrganizerDashboard() {
 
           {/* Quick Stats */}
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            <Card className="p-6 hover:shadow-lg transition-shadow">
+            <Card className="p-6 bg-white rounded-2xl shadow-sm border-border hover:shadow-md transition-shadow">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
                   <Calendar className="h-6 w-6 text-primary" />
                 </div>
                 <div>
@@ -490,9 +497,9 @@ export default function OrganizerDashboard() {
               </div>
             </Card>
 
-            <Card className="p-6 hover:shadow-lg transition-shadow">
+            <Card className="p-6 bg-white rounded-2xl shadow-sm border-border hover:shadow-md transition-shadow">
               <div className="flex items-center gap-4">
-                <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center">
                   <Calendar className="h-6 w-6 text-primary" />
                 </div>
                 <div>
@@ -505,9 +512,6 @@ export default function OrganizerDashboard() {
 
           <div className="flex flex-wrap items-center justify-between gap-3">
             <h2 className="text-xl font-semibold">Event history</h2>
-            <Button disabled={loading || !organizerClub} onClick={() => openForm(null)}>
-              <Plus className="mr-2 h-4 w-4" />Create New Event
-            </Button>
           </div>
           <div className="flex gap-1 border-b" aria-label="Filter event history">
             {tabs.map(label => (
@@ -561,7 +565,6 @@ export default function OrganizerDashboard() {
             </Card>
           ))}
         </div>
-      </div>
       <Dialog open={showForm} onOpenChange={open => { if (!loading) setShowForm(open); }}>
         <DialogContent className="max-h-[90vh] overflow-y-auto sm:max-w-xl">
           <DialogHeader>
@@ -777,6 +780,6 @@ export default function OrganizerDashboard() {
           </>}
         </DialogContent>
       </Dialog>
-    </div>
+    </AppShell>
   );
 }

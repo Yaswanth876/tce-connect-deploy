@@ -5,7 +5,7 @@ async function send({ to, subject, htmlContent }, transport = fetch) {
   const mode = process.env.EMAIL_MODE || 'console';
   if (mode === 'console' && process.env.NODE_ENV !== 'production') {
     // Do not log recipient addresses or links containing bearer credentials.
-    console.info('Local email preview:', subject);
+    console.info('Local email preview:', subject, '(set EMAIL_MODE=brevo, BREVO_API_KEY, and MAIL_FROM in backend/.env to send real emails)');
     return 'console';
   }
   if (mode !== 'brevo' || !process.env.BREVO_API_KEY || !process.env.MAIL_FROM) {
@@ -20,14 +20,20 @@ async function send({ to, subject, htmlContent }, transport = fetch) {
       to: [{ email: to }], subject, htmlContent
     })
   });
-  if (!response.ok) throw new Error('Email provider rejected message');
+  if (!response.ok) {
+    console.error('Email provider rejected message with status:', response.status);
+    throw new Error('Email provider rejected message');
+  }
   return 'sent';
 }
 
 function invitation(to, team, event, token) {
   const base = process.env.FRONTEND_URL || 'http://localhost:5173';
   const url = new URL('/invite', base);
-  if (process.env.EMAIL_MODE === 'brevo' && url.protocol !== 'https:') {
+  const isLocalHttp = process.env.NODE_ENV !== 'production' &&
+    url.protocol === 'http:' &&
+    (url.hostname === 'localhost' || url.hostname === '127.0.0.1');
+  if (process.env.EMAIL_MODE === 'brevo' && url.protocol !== 'https:' && !isLocalHttp) {
     throw new Error('Configure an HTTPS frontend URL');
   }
   url.searchParams.set('token', token);

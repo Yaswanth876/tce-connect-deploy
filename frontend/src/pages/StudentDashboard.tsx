@@ -1,10 +1,9 @@
 import { useState, useEffect } from "react";
 import { useNavigate } from "react-router-dom";
-import { Navbar } from "@/components/Navbar";
-import { BottomNav } from "@/components/BottomNav";
+import { AppShell } from "@/components/AppShell";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
-import { Calendar, Users, Award, TrendingUp, MapPin } from "lucide-react";
+import { Calendar, Users, Award, TrendingUp, MapPin, GraduationCap } from "lucide-react";
 import { toast } from "sonner";
 import API_BASE_URL from "@/config/api";
 import { motion, useReducedMotion } from "framer-motion";
@@ -59,100 +58,97 @@ export default function StudentDashboard() {
   const rowVariants = shouldReduceMotion ? {} : listItem;
 
   return (
-    <motion.div
-      className="flex flex-col min-h-screen bg-background"
-      variants={shouldReduceMotion ? {} : pageTransition}
-      initial="hidden"
-      animate="visible"
-    >
-      <Navbar />
-      <div className="flex-1 pb-20 lg:pb-0">
-        {/* Header */}
-        <motion.header
-          variants={itemVariants}
-          initial="hidden"
-          animate="visible"
-          className="bg-white border-b border-border p-4 lg:p-6 shadow-md"
-        >
-          <div className="max-w-5xl mx-auto">
-            <h1 className="text-2xl font-bold text-foreground flex items-center gap-2">
-              <Award className="h-6 w-6 text-primary" />
-              Student Dashboard
-            </h1>
+    <AppShell
+      breadcrumb={["Student", "Dashboard"]}
+      hero={
+        <div className="rounded-2xl border border-border bg-white p-6 shadow-sm flex items-start gap-4">
+          <div className="h-12 w-12 rounded-xl bg-primary/10 text-primary flex items-center justify-center shrink-0">
+            <GraduationCap className="h-6 w-6" />
+          </div>
+          <div className="min-w-0">
+            <h1 className="text-2xl font-bold text-foreground">Student Dashboard</h1>
             <p className="text-sm text-muted-foreground mt-1">
-              Welcome back, {userEmail}
+              Welcome back, {userEmail}. Track your registered events, manage team invitations, and explore upcoming campus activities.
             </p>
           </div>
-        </motion.header>
-
-        {/* Dashboard Content */}
-        <motion.div
-          className="max-w-5xl mx-auto px-4 lg:px-6 py-6 space-y-6"
-          variants={containerVariants}
-          initial="hidden"
-          animate="visible"
-        >
-          {/* Loading State */}
-          {loading && (
-            <motion.div variants={itemVariants} className="text-center py-4">
-              <p className="text-muted-foreground">Loading your dashboard...</p>
-            </motion.div>
-          )}
-
-          {/* Quick Stats */}
-          <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            {[
-              { icon: Calendar, label: "Registered Events", value: registeredEvents.length },
-              { icon: TrendingUp, label: "Upcoming Events", value: upcomingEvents.length },
-              { icon: Award, label: "Events Attended", value: attendedEvents.length },
-            ].map(({ icon: Icon, label, value }) => (
-              <Card key={label} className="p-6">
-                <div className="flex items-center gap-4">
-                  <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center shrink-0">
-                    <Icon className="h-6 w-6 text-primary" />
-                  </div>
-                  <div>
-                    <p className="text-2xl font-bold">{value}</p>
-                    <p className="text-sm text-muted-foreground">{label}</p>
-                  </div>
-                </div>
-              </Card>
-            ))}
+        </div>
+      }
+    >
+      <motion.div
+        className="space-y-6"
+        variants={containerVariants}
+        initial="hidden"
+        animate="visible"
+      >
+        {/* Loading State */}
+        {loading && (
+          <motion.div variants={itemVariants} className="text-center py-4">
+            <p className="text-muted-foreground">Loading your dashboard...</p>
           </motion.div>
+        )}
 
-          {/* Quick Actions */}
-          <motion.div variants={itemVariants}>
-            <Card className="p-6">
-              <h2 className="text-xl font-semibold mb-4">Quick Actions</h2>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                <Button
-                  onClick={() => navigate("/events")}
-                  className="h-auto py-4 justify-start"
-                  variant="outline"
-                >
-                  <Calendar className="h-5 w-5 mr-2" />
-                  Browse Events
-                </Button>
-                <Button
-                  onClick={() => navigate("/profile")}
-                  className="h-auto py-4 justify-start"
-                  variant="outline"
-                >
-                  <Users className="h-5 w-5 mr-2" />
-                  View Profile
-                </Button>
+        {/* Quick Stats */}
+        <motion.div variants={itemVariants} className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          {[
+            { icon: Calendar, label: "Registered Events", value: registeredEvents.length },
+            { icon: TrendingUp, label: "Upcoming Events", value: upcomingEvents.length },
+            { icon: Award, label: "Events Attended", value: attendedEvents.length },
+          ].map(({ icon: Icon, label, value }) => (
+            <Card key={label} className="p-6 bg-white rounded-2xl shadow-sm border-border">
+              <div className="flex items-center gap-4">
+                <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center shrink-0">
+                  <Icon className="h-6 w-6 text-primary" />
+                </div>
+                <div>
+                  <p className="text-2xl font-bold">{value}</p>
+                  <p className="text-sm text-muted-foreground">{label}</p>
+                </div>
               </div>
             </Card>
-          </motion.div>
+          ))}
+        </motion.div>
 
-          {cancelled.length > 0 && (
-            <Card className="space-y-2 border-destructive/40 p-6">
-              <h2 className="text-xl font-semibold">Cancelled events</h2>
-              {cancelled.map(event => (
-                <p key={event._id}>{event.title} ? {event.eventDateKey} ? <strong className="text-destructive">Cancelled</strong></p>
-              ))}
-            </Card>
-          )}
+        {/* Quick Actions */}
+        <motion.div variants={itemVariants}>
+          <Card className="p-6 bg-white rounded-2xl shadow-sm border-border">
+            <h2 className="text-lg font-semibold mb-4">Quick Actions</h2>
+            <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+              <Button
+                onClick={() => navigate("/events")}
+                className="h-auto py-3.5 justify-start rounded-xl"
+                variant="outline"
+              >
+                <Calendar className="h-4 w-4 mr-2 text-primary" />
+                Browse Events
+              </Button>
+              <Button
+                onClick={() => navigate("/clubs")}
+                className="h-auto py-3.5 justify-start rounded-xl"
+                variant="outline"
+              >
+                <Award className="h-4 w-4 mr-2 text-primary" />
+                Explore Clubs
+              </Button>
+              <Button
+                onClick={() => navigate("/profile")}
+                className="h-auto py-3.5 justify-start rounded-xl"
+                variant="outline"
+              >
+                <Users className="h-4 w-4 mr-2 text-primary" />
+                View Profile
+              </Button>
+            </div>
+          </Card>
+        </motion.div>
+
+        {cancelled.length > 0 && (
+          <Card className="space-y-2 border-destructive/40 bg-white rounded-2xl p-6">
+            <h2 className="text-lg font-semibold">Cancelled events</h2>
+            {cancelled.map(event => (
+              <p key={event._id}>{event.title} &middot; {event.eventDateKey} &middot; <strong className="text-destructive">Cancelled</strong></p>
+            ))}
+          </Card>
+        )}
 
           {/* Upcoming Events */}
           <motion.div variants={itemVariants}>
@@ -283,9 +279,6 @@ export default function StudentDashboard() {
             </motion.div>
           )}
         </motion.div>
-
-        <BottomNav />
-      </div>
-    </motion.div>
+    </AppShell>
   );
 }
