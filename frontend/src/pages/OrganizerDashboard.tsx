@@ -8,7 +8,7 @@ import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2 } from "lucide-react";
+import { Calendar, Plus, Edit, Ban, BarChart3, History, Upload, X, ShieldAlert, Building2, Users } from "lucide-react";
 import { toast } from "sonner";
 import {
   Dialog,
@@ -53,7 +53,10 @@ interface Entry {
 
 interface Participant {
   team?: { name: string; status: 'Incomplete' | 'Complete' };
-  student: { _id: string; name: string; email: string; role: string };
+  student: {
+    _id: string; name: string; email: string; role: string;
+    registerNumber?: string; department?: string; year?: string;
+  };
 }
 
 interface PosterUpload {
@@ -105,9 +108,13 @@ function exportRoster(participants: Participant[]) {
     const safe = /^[=+@\-\t\r]/.test(value) ? "'" + value : value;
     return '"' + safe.replace(/"/g, '""') + '"';
   };
-  const rows = participants.map(({ student }) => [student.name, student.email, student.role].map(quote).join(','));
+  const rows = participants.map(({ student, team }) => [
+    student.name, student.email, student.role, student.registerNumber, student.department,
+    student.year, team?.name, team?.status,
+  ].map(value => quote(value ?? '')).join(','));
   const link = document.createElement('a');
-  link.href = URL.createObjectURL(new Blob([['Name,Email,Role', ...rows].join('\r\n')], { type: 'text/csv' }));
+  const header = 'Name,Email,Role,Register Number,Department,Year,Team,Team Status';
+  link.href = URL.createObjectURL(new Blob([[header, ...rows].join('\r\n')], { type: 'text/csv' }));
   link.download = 'participants.csv';
   link.click();
   URL.revokeObjectURL(link.href);
@@ -129,7 +136,7 @@ export default function OrganizerDashboard() {
   const [highlight, setHighlight] = useState<string>(location.state?.createdId || '');
   const [editing, setEditing] = useState<EventItem | null>(null);
   const [showForm, setShowForm] = useState(false);
-  const [selected, setSelected] = useState<EventItem | null>(null);
+  const [selected, setSelected] = useState<{ event: EventItem; view: 'history' | 'participants' } | null>(null);
   const [entries, setEntries] = useState<Entry[]>([]);
   const [people, setPeople] = useState<Participant[]>([]);
   const [detailsLoading, setDetailsLoading] = useState(false);
@@ -207,14 +214,11 @@ export default function OrganizerDashboard() {
   useEffect(() => {
     if (!selected) return;
     let active = true;
-    const path = '/' + selected._id;
-    Promise.all([eventsApi<Entry[]>(path + '/history'), eventsApi<Participant[]>(path + '/participants')])
-      .then(([history, roster]) => {
-        if (!active) return;
-        setEntries(history);
-        setPeople(roster);
-        setDetailsLoading(false);
-      }).catch(error => {
+    const path = '/' + selected.event._id + '/' + selected.view;
+    const request = selected.view === 'participants'
+      ? eventsApi<Participant[]>(path).then(rows => { if (active) setPeople(rows); })
+      : eventsApi<Entry[]>(path).then(rows => { if (active) setEntries(rows); });
+    request.then(() => { if (active) setDetailsLoading(false); }).catch(error => {
         if (active) {
           toast.error(error.message);
           setSelected(null);
@@ -550,8 +554,11 @@ export default function OrganizerDashboard() {
                 </div>
               </div>
               <div className="flex flex-wrap gap-2">
-                <Button variant="outline" onClick={() => { setDetailsLoading(true); setSelected(item); }}>
-                  <History className="mr-2 h-4 w-4" />Timeline &amp; participants
+                <Button onClick={() => { setDetailsLoading(true); setSelected({ event: item, view: 'participants' }); }}>
+                  <Users className="mr-2 h-4 w-4" />View registrations
+                </Button>
+                <Button variant="outline" onClick={() => { setDetailsLoading(true); setSelected({ event: item, view: 'history' }); }}>
+                  <History className="mr-2 h-4 w-4" />Timeline
                 </Button>
                 {item.status !== 'cancelled' && <>
                   <Button variant="outline" disabled={loading || !organizerClub} onClick={() => openForm(item)}>
@@ -749,12 +756,13 @@ export default function OrganizerDashboard() {
         </DialogContent>
       </Dialog>
       <Dialog open={!!selected} onOpenChange={open => { if (!open) setSelected(null); }}>
-        <DialogContent className="max-h-[85vh] overflow-y-auto">
+        <DialogContent className="max-h-[85vh] w-[94vw] sm:max-w-2xl overflow-y-auto [overflow-wrap:anywhere]">
           <DialogHeader>
-            <DialogTitle>{selected?.title}</DialogTitle>
-            <DialogDescription>Event timeline and participants</DialogDescription>
+            <DialogTitle>{selected?.event.title}</DialogTitle>
+            <DialogDescription>{selected?.view === 'history' ? 'Event timeline' :
+              selected?.event.status === 'cancelled' ? 'Students registered at cancellation' : 'Registered students'}</DialogDescription>
           </DialogHeader>
-          {detailsLoading ? <p>Loading history...</p> : <>
+          {detailsLoading ? <p>Loading…</p> : selected?.view === 'history' ? <>
             <h3 className="font-semibold">Timeline</h3>
             {!entries.length && <p>No changes recorded yet.</p>}
             <ol className="space-y-4 border-l-2 pl-4">
@@ -768,15 +776,26 @@ export default function OrganizerDashboard() {
                 </li>
               ))}
             </ol>
-            <h3 className="font-semibold">Participants ({people.length})</h3>
+          </> : <>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <h3 className="font-semibold">Participants ({people.length})</h3>
+              {!!people.length && <Button variant="outline" onClick={() => exportRoster(people)}>Export to CSV</Button>}
+            </div>
             {!people.length && <p>No participants yet.</p>}
             {people.map(({ student, team }) => (
-              <div key={student._id} className="break-words text-sm">
-                <p>{student.name} &middot; {student.email}</p>
-                {team && <p className="mt-1 text-muted-foreground">{team.name} &middot; <strong>{team.status}</strong></p>}
-              </div>
+              <Card key={student._id} className="p-4 text-sm space-y-3">
+                <div>
+                  <h4 className="font-semibold text-base">{student.name}</h4>
+                  <a className="text-primary hover:underline" href={`mailto:${student.email}`}>{student.email}</a>
+                </div>
+                <dl className="grid gap-3 sm:grid-cols-3">
+                  <div><dt className="text-muted-foreground">Register number</dt><dd>{student.registerNumber || '—'}</dd></div>
+                  <div><dt className="text-muted-foreground">Department</dt><dd>{student.department || '—'}</dd></div>
+                  <div><dt className="text-muted-foreground">Year</dt><dd>{student.year || '—'}</dd></div>
+                </dl>
+                {team && <p className="border-t pt-2">Team: {team.name} &middot; <strong>{team.status}</strong></p>}
+              </Card>
             ))}
-            {!!people.length && <Button variant="outline" onClick={() => exportRoster(people)}>Export to CSV</Button>}
           </>}
         </DialogContent>
       </Dialog>

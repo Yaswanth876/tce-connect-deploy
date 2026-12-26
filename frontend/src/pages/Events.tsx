@@ -13,11 +13,13 @@ import API_BASE_URL from "@/config/api";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
 import { fadeUp, fadeIn, staggerContainer, listItem, scaleIn } from "@/lib/animations";
 
-const filters = ["All", "Technical", "Cultural", "Sports"];
+const filters = ["All", "Technical"];
 
 const Events = () => {
   const navigate = useNavigate();
   const [selectedFilter, setSelectedFilter] = useState("All");
+  const [selectedClub, setSelectedClub] = useState("");
+  const [sortByClub, setSortByClub] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [events, setEvents] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,6 +40,7 @@ const Events = () => {
         // Format dates for display and map _id to id
         const formattedEvents = data.map((event: any) => ({
           ...event,
+          club: event.club?.trim() || "",
           id: event._id, // Map MongoDB _id to id for EventCard
           date: event.date ? new Date(event.date).toLocaleDateString('en-US', { timeZone: 'Asia/Kolkata',
             year: 'numeric',
@@ -55,7 +58,10 @@ const Events = () => {
       });
   }, []);
 
-  const filteredEvents = events.filter((event) => {
+  const clubs = [...new Set<string>(events.map(event => event.club).filter(Boolean))]
+    .sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+  const clubEvents = selectedClub ? events.filter(event => event.club === selectedClub) : events;
+  const filteredEvents = clubEvents.filter((event) => {
     const matchesFilter =
       selectedFilter === "All" ||
       event.type?.toLowerCase() === selectedFilter.toLowerCase();
@@ -65,13 +71,19 @@ const Events = () => {
       event.venue?.toLowerCase().includes(searchQuery.toLowerCase());
     return matchesFilter && matchesSearch;
   });
+  if (sortByClub) {
+    filteredEvents.sort((a, b) => {
+      if (!a.club || !b.club) return Number(!a.club) - Number(!b.club);
+      return a.club.localeCompare(b.club, "en", { sensitivity: "base" });
+    });
+  }
 
   const userRole = localStorage.getItem("tce_user_role");
 
   // Summary counts for filter chips
   const getFilterCount = (cat: string) => {
-    if (cat === "All") return events.length;
-    return events.filter(e => e.type?.toLowerCase() === cat.toLowerCase()).length;
+    if (cat === "All") return clubEvents.length;
+    return clubEvents.filter(e => e.type?.toLowerCase() === cat.toLowerCase()).length;
   };
 
   const containerVariants = shouldReduceMotion ? {} : staggerContainer;
@@ -110,9 +122,9 @@ const Events = () => {
             </div>
 
             {/* Search Input & Filter Group */}
-            <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center">
+            <div className="flex flex-col sm:flex-row sm:flex-wrap gap-3 sm:items-center">
               {/* Search Bar */}
-              <div className="relative flex-1">
+              <div className="relative sm:flex-[1_1_18rem]">
                 <Search className="absolute left-3.5 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
                 <Input
                   placeholder="Search by title, department, or venue..."
@@ -135,6 +147,19 @@ const Events = () => {
                     </motion.button>
                   )}
                 </AnimatePresence>
+              </div>
+
+              <div className="flex gap-2 min-w-0">
+                <select aria-label="Filter by club" value={selectedClub}
+                  onChange={e => setSelectedClub(e.target.value)}
+                  className="min-w-0 flex-1 sm:w-56 h-10 rounded-xl border bg-background px-3 text-sm">
+                  <option value="">All clubs</option>
+                  {clubs.map(club => <option key={club} value={club}>{club}</option>)}
+                </select>
+                <button type="button" aria-pressed={sortByClub} onClick={() => setSortByClub(value => !value)}
+                  className="shrink-0 rounded-xl border px-3 text-sm font-medium hover:border-primary aria-pressed:bg-primary aria-pressed:text-primary-foreground">
+                  Club A–Z
+                </button>
               </div>
 
               {/* Filter Tabs */}
@@ -252,11 +277,11 @@ const Events = () => {
               </div>
               <h3 className="text-base font-semibold text-foreground">No events found</h3>
               <p className="text-xs text-muted-foreground mt-1.5 leading-relaxed">
-                {searchQuery
+                {selectedClub ? `No events from ${selectedClub} match these filters.` : searchQuery
                   ? `No events matching "${searchQuery}". Try a different keyword or category.`
                   : `No ${selectedFilter.toLowerCase()} events scheduled right now. Check back soon!`}
               </p>
-              {(searchQuery || selectedFilter !== "All") && (
+              {(searchQuery || selectedClub || selectedFilter !== "All") && (
                 <Button
                   variant="outline"
                   size="sm"
@@ -264,6 +289,8 @@ const Events = () => {
                   onClick={() => {
                     setSearchQuery("");
                     setSelectedFilter("All");
+                    setSelectedClub("");
+                    setSortByClub(false);
                   }}
                 >
                   Reset Filters

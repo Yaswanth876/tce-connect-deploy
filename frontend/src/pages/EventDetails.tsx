@@ -770,7 +770,7 @@ export default function EventDetails() {
       <Navbar />
       <div className="flex-1 pb-20 lg:pb-0">
         {/* Back Button */}
-        <div className="max-w-5xl mx-auto px-4 lg:px-6 pt-4">
+        <div className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-12 pt-6">
           <Button
             onClick={() => navigate("/events")}
             className="mb-4"
@@ -780,36 +780,22 @@ export default function EventDetails() {
           </Button>
         </div>
 
-        {/* Event Header with Image */}
-        <div className="relative h-64 lg:h-96 overflow-hidden">
-          <img
-            src={event.image}
-            alt={event.title}
-            className="w-full h-full object-cover"
-          />
-          <div className="absolute inset-0 bg-gradient-to-t from-black/60 to-transparent"></div>
-          <div className="absolute bottom-0 left-0 right-0 p-4 lg:p-8">
-            <div className="max-w-5xl mx-auto">
-              <Badge className="mb-2">{event.category}</Badge>
-              <h1 className="text-3xl lg:text-4xl font-bold text-white mb-2">
-                {event.title}
-              </h1>
-              <p className="text-white/90 text-sm lg:text-base">
-                Organized by {event.organizer}
-              </p>
+        <main className="max-w-6xl mx-auto px-5 sm:px-8 lg:px-12 pb-10">
+          <div className="grid items-start gap-6 md:grid-cols-[36%_minmax(0,1fr)] lg:gap-10">
+            <div className="flex justify-center md:sticky md:top-24">
+              <img src={event.image} alt={event.title}
+                className="block w-auto h-auto max-w-full max-h-[55vh] md:max-h-[calc(100vh-8rem)] rounded-2xl shadow-md ring-1 ring-border" />
             </div>
-          </div>
-        </div>
-
-        {/* Event Details Content */}
-        <div className="max-w-5xl mx-auto px-4 lg:px-6 py-6">
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Main Content */}
-            <div className="lg:col-span-2 space-y-6">
+            <div className="min-w-0 space-y-5 [overflow-wrap:anywhere]">
+              <header>
+                <Badge>{event.category}</Badge>
+                <h1 className="my-2 text-3xl lg:text-4xl font-bold tracking-tight">{event.title}</h1>
+                {event.club && <p className="text-muted-foreground">Organized by {event.club}</p>}
+              </header>
               {/* Event Info */}
               <Card className="p-6">
                 <h2 className="text-xl font-semibold mb-4">Event Details</h2>
-                <div className="space-y-4">
+                <div className="grid sm:grid-cols-2 gap-5">
                   <div className="flex items-start gap-3">
                     <Calendar className="h-5 w-5 text-primary mt-0.5" />
                     <div>
@@ -878,7 +864,7 @@ export default function EventDetails() {
               {/* Description */}
               <Card className="p-6">
                 <h2 className="text-xl font-semibold mb-4">About This Event</h2>
-                <p className="text-muted-foreground leading-relaxed">
+                <p className="text-muted-foreground leading-relaxed whitespace-pre-line">
                   {event.description}
                 </p>
               </Card>
@@ -912,11 +898,8 @@ export default function EventDetails() {
                   </ul>
                 </Card>
               )}
-            </div>
 
-            {/* Sidebar - Registration Card */}
-            <div className="lg:col-span-1">
-              <Card className="p-6 sticky top-20">
+              <Card className="p-6">
                  {event.participationType === 'team' && event.status === 'published' && event.eventDateKey >= today && (!role || role === 'student') ? (
                   <TeamPanel key={event._id} eventId={event._id} registered={isRegistered}
                     minimum={event.minTeamSize} maximum={event.maxTeamSize}
@@ -1033,7 +1016,7 @@ export default function EventDetails() {
               </Card>
             </div>
           </div>
-        </div>
+        </main>
 
         <BottomNav />
       </div>
