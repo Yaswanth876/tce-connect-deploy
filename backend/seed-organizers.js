@@ -2,6 +2,7 @@ require('dotenv').config();
 const mongoose = require('mongoose');
 const bcrypt = require('bcryptjs');
 const User = require('./src/models/User');
+const { assertSafeMongoUri, UnsafeMongoUriError } = require('./src/config/database');
 
 const MONGODB_URI = process.env.MONGODB_URI;
 
@@ -100,8 +101,9 @@ async function seedOrganizers() {
       console.error('Set ORGANIZER_PASSWORD (minimum 6 characters).');
       process.exit(1);
     }
-    await mongoose.connect(MONGODB_URI);
-    console.log('✅ Connected to MongoDB Atlas');
+    const mongoUri = assertSafeMongoUri(MONGODB_URI);
+    await mongoose.connect(mongoUri);
+    console.log('✅ Connected to MongoDB');
 
     // Optional: Clear existing organizers
     const shouldClear = process.argv.includes('--clear');
@@ -128,7 +130,7 @@ async function seedOrganizers() {
 
     process.exit(0);
   } catch (error) {
-    console.error('Seed failed');
+    console.error(error instanceof UnsafeMongoUriError ? error.message : 'Seed failed');
     process.exit(1);
   }
 }

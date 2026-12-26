@@ -8,10 +8,13 @@ const Invite = require('./models/Invite');
 const InviteLimit = require('./models/InviteLimit');
 const Registration = require('./models/Registration');
 const Leaderboard = require('./models/Leaderboard');
+const { assertSafeMongoUri, UnsafeMongoUriError } = require('./config/database');
 
 async function start() {
   if (!process.env.JWT_SECRET) throw new Error('Missing JWT secret');
-  await mongoose.connect(process.env.MONGODB_URI);
+  const mongoUri = assertSafeMongoUri(process.env.MONGODB_URI);
+  await mongoose.connect(mongoUri);
+  console.log('Connected to MongoDB');
   await Promise.all([
     User.init(),
     Registration.init(),
@@ -24,11 +27,18 @@ async function start() {
     console.error('Run the registration migration before starting this version.');
     throw new Error('Legacy events found');
   }
-  app.listen(process.env.PORT || 5000);
+  const port = process.env.PORT || 5000;
+  app.listen(port, () => {
+    console.log(`Server listening on http://localhost:${port}`);
+  });
 }
 
-start().catch(async () => {
-  console.error('Startup failed. Check configuration, database and user indexes.');
+start().catch(async (error) => {
+  if (error instanceof UnsafeMongoUriError) {
+    console.error(error.message);
+  } else {
+    console.error('Startup failed. Check configuration, database and user indexes.');
+  }
   await mongoose.disconnect();
   process.exitCode = 1;
 });
