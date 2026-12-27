@@ -8,6 +8,22 @@ const ATLAS_URI = 'mongodb+srv://devuser:supersecretpass@cluster0.example.mongod
 const REMOTE_URI = 'mongodb://devuser:supersecretpass@db.example.com:27017/tce-connect';
 
 describe('assertSafeMongoUri', () => {
+  test('allows only the dedicated Atlas development database in development mode', () => {
+    const base = 'mongodb+srv://user:p%40ss@cluster0.example.mongodb.net/';
+    const dev = base + 'tce-connect-dev';
+    for (const uri of [dev, dev + '?retryWrites=true&w=majority']) {
+      expect(assertSafeMongoUri(uri, 'development')).toBe(uri);
+      expect(() => assertSafeMongoUri(uri, 'test')).toThrow(UnsafeMongoUriError);
+    }
+    for (const uri of [
+      base, base + '?retryWrites=true', base + 'production', dev + '/other',
+      dev + '?dbName=production', dev + '?DBNAME=other', base + 'other/../tce-connect-dev',
+      'mongodb+srv://cluster.mongodb.net.example.com/tce-connect-dev',
+    ]) {
+      expect(() => assertSafeMongoUri(uri, 'development')).toThrow(UnsafeMongoUriError);
+    }
+  });
+
   test('allows local MongoDB URIs in development and when NODE_ENV is unset', () => {
     expect(assertSafeMongoUri(LOCAL_REPLSET_URI, 'development')).toBe(LOCAL_REPLSET_URI);
     expect(assertSafeMongoUri(LOCALHOST_URI, 'development')).toBe(LOCALHOST_URI);

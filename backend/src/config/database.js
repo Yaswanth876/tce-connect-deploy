@@ -55,6 +55,15 @@ function extractHosts(uri) {
   });
 }
 
+function isDevelopmentAtlasUri(uri) {
+  // Match the literal database path so URL normalization cannot change the target.
+  if (!/^mongodb\+srv:\/\/(?:[^@/?#\s]+@)?(?:[a-zA-Z0-9-]+\.)+mongodb\.net\/tce-connect-dev(?:\?[^#\s]*)?$/.test(uri)) {
+    return false;
+  }
+  const options = new URLSearchParams(uri.split('?').slice(1).join('?'));
+  return !Array.from(options.keys()).some(key => key.toLowerCase() === 'dbname');
+}
+
 function assertSafeMongoUri(uri, nodeEnv = process.env.NODE_ENV) {
   if (typeof uri !== 'string' || !uri.trim()) {
     throw new UnsafeMongoUriError('MONGODB_URI is required.');
@@ -63,6 +72,12 @@ function assertSafeMongoUri(uri, nodeEnv = process.env.NODE_ENV) {
   const trimmedUri = uri.trim();
   if (nodeEnv === 'production') {
     return trimmedUri;
+  }
+  if (nodeEnv === 'development' && trimmedUri.startsWith('mongodb+srv://')) {
+    if (isDevelopmentAtlasUri(trimmedUri)) return trimmedUri;
+    throw new UnsafeMongoUriError(
+      'Refusing to connect to a non-local MongoDB URI. With NODE_ENV=development, Atlas requires /tce-connect-dev before the query string.'
+    );
   }
 
   const hosts = extractHosts(trimmedUri);
