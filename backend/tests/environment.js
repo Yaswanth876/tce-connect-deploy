@@ -49,9 +49,24 @@ module.exports = class DatabaseEnvironment extends TestEnvironment {
           }
         };
       },
+      // Mutate host process env vars (outside Jest's isolated VM) and return a restore function.
+      setEnv: (overrides = {}) => {
+        const previous = {};
+        for (const [key, value] of Object.entries(overrides)) {
+          previous[key] = process.env[key];
+          if (value === undefined || value === null) delete process.env[key];
+          else process.env[key] = value;
+        }
+        return () => {
+          for (const [key, value] of Object.entries(previous)) {
+            if (value === undefined) delete process.env[key];
+            else process.env[key] = value;
+          }
+        };
+      },
       mailer: require('../src/services/mailer'),
       secret: process.env.JWT_SECRET,
-      app: require('../src/app'),
+      app: require('../src/app').createApp(),
       User: require('../src/models/User'),
       Event: require('../src/models/Event'),
       Leaderboard: require('../src/models/Leaderboard'),

@@ -18,6 +18,8 @@ import Settings from "./pages/Settings";
 import Leaderboard from "./pages/Leaderboard";
 import NotFound from "./pages/NotFound";
 import ProtectedRoute from "./components/ProtectedRoute";
+import { BackendConnectionProvider, useBackendConnection } from "./context/BackendConnectionContext";
+import { BackendWakeUpScreen } from "./components/BackendWakeUpScreen";
 
 const queryClient = new QueryClient();
 
@@ -32,73 +34,87 @@ function ScrollToTop() {
   return null;
 }
 
-const App = () => (
-  <QueryClientProvider client={queryClient}>
-    <TooltipProvider>
-      <Toaster />
-      <BrowserRouter>
-        <ScrollToTop />
-        <Routes>
-          {/* Public Routes */}
-          <Route path="/" element={<Login />} />
-          <Route path="/events" element={<Events />} />
-          <Route path="/clubs" element={<Clubs />} />
-          <Route path="/events/:id" element={<EventDetails />} />
-          <Route path="/invite" element={<Invite />} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/register" element={<Register />} />
-          
-          {/* Admin Routes */}
-          <Route path="/admin/login" element={<AdminLogin />} />
-          <Route path="/admin/dashboard" element={<AdminDashboard />} />
-          
-          {/* Protected Routes - Student Only */}
-          <Route 
-            path="/student-dashboard" 
-            element={
-              <ProtectedRoute requiredRole="student">
-                <StudentDashboard />
-              </ProtectedRoute>
-            } 
-          />
-          
-          {/* Protected Routes - Organizer Only */}
-          <Route 
-            path="/organizer-dashboard" 
-            element={
-              <ProtectedRoute requiredRole="organizer">
-                <OrganizerDashboard />
-              </ProtectedRoute>
-            } 
-          />
-          
-          {/* Protected Routes - Any Authenticated User */}
-          <Route 
-            path="/profile" 
-            element={
-              <ProtectedRoute>
-                <Profile />
-              </ProtectedRoute>
-            } 
-          />
-          <Route 
-            path="/settings" 
-            element={
-              <ProtectedRoute>
-                <Settings />
-              </ProtectedRoute>
-            } 
-          />
+function AppContent() {
+  const { isConnected } = useBackendConnection();
 
-          {/* Leaderboard Route - Student, Organizer, and Admin (token checked inside page) */}
-          <Route path="/leaderboard" element={<Leaderboard />} />
-          
-          {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
-          <Route path="*" element={<NotFound />} />
-        </Routes>
-      </BrowserRouter>
-    </TooltipProvider>
-  </QueryClientProvider>
+  if (!isConnected) {
+    return <BackendWakeUpScreen />;
+  }
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <TooltipProvider>
+        <Toaster />
+        <BrowserRouter>
+          <ScrollToTop />
+          <Routes>
+            {/* Public Routes */}
+            <Route path="/" element={<Login />} />
+            <Route path="/events" element={<Events />} />
+            <Route path="/clubs" element={<Clubs />} />
+            <Route path="/events/:id" element={<EventDetails />} />
+            <Route path="/invite" element={<Invite />} />
+            <Route path="/login" element={<Login />} />
+            <Route path="/register" element={<Register />} />
+            
+            {/* Admin Routes */}
+            <Route path="/admin/login" element={<AdminLogin />} />
+            <Route path="/admin/dashboard" element={<AdminDashboard />} />
+            
+            {/* Protected Routes - Student Only */}
+            <Route 
+              path="/student-dashboard" 
+              element={
+                <ProtectedRoute requiredRole="student">
+                  <StudentDashboard />
+                </ProtectedRoute>
+              } 
+            />
+            
+            {/* Protected Routes - Organizer Only */}
+            <Route 
+              path="/organizer-dashboard" 
+              element={
+                <ProtectedRoute requiredRole="organizer">
+                  <OrganizerDashboard />
+                </ProtectedRoute>
+              } 
+            />
+            
+            {/* Protected Routes - Any Authenticated User */}
+            <Route 
+              path="/profile" 
+              element={
+                <ProtectedRoute>
+                  <Profile />
+                </ProtectedRoute>
+              } 
+            />
+            <Route 
+              path="/settings" 
+              element={
+                <ProtectedRoute>
+                  <Settings />
+                </ProtectedRoute>
+              } 
+            />
+
+            {/* Leaderboard Route - Student, Organizer, and Admin (token checked inside page) */}
+            <Route path="/leaderboard" element={<Leaderboard />} />
+            
+            {/* ADD ALL CUSTOM ROUTES ABOVE THE CATCH-ALL "*" ROUTE */}
+            <Route path="*" element={<NotFound />} />
+          </Routes>
+        </BrowserRouter>
+      </TooltipProvider>
+    </QueryClientProvider>
+  );
+}
+
+const App = () => (
+  <BackendConnectionProvider>
+    <AppContent />
+  </BackendConnectionProvider>
 );
 
 export default App;

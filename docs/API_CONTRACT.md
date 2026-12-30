@@ -2,7 +2,7 @@
 
 ## Current implementation after Phase 5
 
-Source review of backend/src/index.js, routes, middleware and models. Prefix paths with /api except GET /. Bodies and responses use JSON unless indicated. A dash means no body. Authenticated requests send Authorization: Bearer <JWT>. Every protected route can return 401, every admin or owner route can return 403, and unexpected server failures can return 500. Tables show additional errors. Errors use {error}. Invalid event IDs return 400 on the events router. Admin user deletes can return 500 on malformed IDs.
+Source review of backend/src/index.js, routes, middleware and models. Prefix paths with /api except GET / and GET /health. Bodies and responses use JSON unless indicated. A dash means no body. Authenticated requests send Authorization: Bearer <JWT>. Every protected route can return 401, every admin or owner route can return 403, rate-limited API routes can return 429, API calls during startup return 503, and unexpected server failures can return 500. Tables show additional errors. Errors use {error}. Invalid event IDs return 400 on the events router. Admin user deletes can return 500 on malformed IDs.
 
 - Credentials = {email,password}. Session = {token,user:{id,name,email,role,clubName}}. Message = {message}.
 - User = {_id,name,email,role,department,clubName,year,registerNumber}. Passwords are never serialized.
@@ -15,6 +15,7 @@ Source review of backend/src/index.js, routes, middleware and models. Prefix pat
 | Method and path | Access | Body | Success | Additional errors |
 |---|---|---|---|---|
 | GET / | Public | - | 200 plain text TCE Connect Backend API is running | - |
+| GET /health | Public (no auth, no strict rate limit) | - | 200 `{"status":"ok"}` when MongoDB is connected and startup initialization is complete | 503 `{"status":"starting"}` |
 | POST /users/register | Public | Signup | 201 Message | 400,409 duplicate |
 | POST /users/login | Student or organizer | Credentials | 200 Session | 400,401,403 admin account |
 | GET /users/me | Auth | - | 200 User | 404 |
